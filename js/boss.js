@@ -3930,73 +3930,252 @@ class ElementalBoss {
       const floatY = Math.sin(this.animTime * 1.4) * 5;
       ctx.translate(0, floatY);
 
-      // 4대 원소 공전 구체 (불, 물, 땅, 풀)
+      const isExtra = (this.mode === 'extra');
+      const outlineColor = isExtra ? '#facc15' : '#1e293b';
+      const bodyFill = isExtra ? '#3b0764' : '#334155';
+      const headFill = isExtra ? '#1e1b4b' : '#475569';
+      const eyeColor = isExtra ? '#ef4444' : '#facc15';
+      const spikeFill = isExtra ? '#dc2626' : '#f97316';
+      const boltColor = isExtra ? '#fde047' : '#facc15';
+
+      // 4대 원소 공전 구체 (불, 물, 땅, 풀) - 배경 궤도
       const orbColors = ['#ef4444', '#0ea5e9', '#a16207', '#22c55e'];
       for (let i = 0; i < 4; i++) {
         const ang = this.animTime * 1.2 + (i * Math.PI / 2);
-        const ox = Math.cos(ang) * 54;
-        const oy = Math.sin(ang) * 24;
+        const ox = Math.cos(ang) * 62;
+        const oy = Math.sin(ang) * 26;
         ctx.fillStyle = orbColors[i];
         ctx.shadowColor = orbColors[i];
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 10;
         ctx.beginPath();
-        ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+        ctx.arc(ox, oy, 7, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.shadowBlur = 0;
 
-      // 망토 / 바위 갑옷 몸통
-      const bodyGrad = ctx.createLinearGradient(0, -45, 0, 50);
-      if (this.mode === 'extra') {
-        bodyGrad.addColorStop(0, '#581c87');
-        bodyGrad.addColorStop(0.5, '#1e293b');
-        bodyGrad.addColorStop(1, '#7f1d1d');
-      } else {
-        bodyGrad.addColorStop(0, '#0f766e');
-        bodyGrad.addColorStop(0.5, '#334155');
-        bodyGrad.addColorStop(1, '#78350f');
-      }
-      ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = (this.mode === 'extra') ? '#facc15' : '#38bdf8';
-      ctx.lineWidth = 3;
+      // 방향에 따라 좌우 반전 (기본 그림 기준: 왼쪽 코일 발톱 팔, 오른쪽 번개 든 팔)
+      ctx.save();
+      ctx.scale(this.facing === -1 ? -1 : 1, 1);
+
+      // 1. 두 다리 (굵고 튼튼한 다리)
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 2.5;
+      // 왼쪽 다리
       ctx.beginPath();
-      ctx.moveTo(0, -48);
-      ctx.lineTo(42, -10);
-      ctx.lineTo(32, 46);
-      ctx.lineTo(-32, 46);
-      ctx.lineTo(-42, -10);
+      ctx.moveTo(-18, 22);
+      ctx.lineTo(-24, 48);
+      ctx.quadraticCurveTo(-22, 56, -12, 55);
+      ctx.lineTo(-6, 48);
+      ctx.lineTo(-4, 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 오른쪽 다리
+      ctx.beginPath();
+      ctx.moveTo(4, 24);
+      ctx.lineTo(8, 52);
+      ctx.quadraticCurveTo(16, 58, 25, 53);
+      ctx.lineTo(22, 22);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // 가슴 원소 코어 보석
-      ctx.fillStyle = (this.mode === 'extra') ? '#ef4444' : '#38bdf8';
-      ctx.shadowColor = ctx.fillStyle;
-      ctx.shadowBlur = 14;
+      // 2. 왼쪽 팔 (화면 왼쪽: 소용돌이/코일 팔 + 5개 발톱 손)
+      ctx.save();
+      // 코일 팔 연결선
+      ctx.strokeStyle = isExtra ? '#c084fc' : '#94a3b8';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(14, 4);
-      ctx.lineTo(0, 22);
-      ctx.lineTo(-14, 4);
+      ctx.moveTo(-18, -14);
+      ctx.bezierCurveTo(-30, -24, -34, -4, -42, -14);
+      ctx.bezierCurveTo(-48, -22, -52, -2, -60, -10);
+      ctx.stroke();
+      // 코일 고리들
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 2;
+      for (let c = 0; c < 3; c++) {
+        ctx.beginPath();
+        ctx.ellipse(-28 - c * 13, -13, 8, 6, -0.3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // 둥근 손목 + 5개 날카로운 발톱
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(-66, -10, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (let cl = 0; cl < 5; cl++) {
+        const ang = Math.PI * 0.65 + (cl - 2) * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(-68, -10 + (cl - 2) * 3);
+        ctx.lineTo(-68 + Math.cos(ang) * 18, -10 + Math.sin(ang) * 16);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 3. 오른쪽 팔 (화면 오른쪽: 뻗은 팔 + 뾰족한 손 + 거대한 지그재그 번개)
+      ctx.save();
+      // 팔 본체
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(18, -16);
+      ctx.lineTo(54, -4);
+      ctx.lineTo(48, 8);
+      ctx.lineTo(14, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 뾰족한 손가락/발톱
+      ctx.fillStyle = spikeFill;
+      ctx.beginPath();
+      ctx.moveTo(50, -6);
+      ctx.lineTo(66, -10);
+      ctx.lineTo(58, -2);
+      ctx.lineTo(69, 2);
+      ctx.lineTo(58, 6);
+      ctx.lineTo(65, 12);
+      ctx.lineTo(48, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 손에 쥔 거대한 지그재그 번개
+      ctx.strokeStyle = boltColor;
+      ctx.fillStyle = '#fef08a';
+      ctx.shadowColor = boltColor;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(86, -36);
+      ctx.lineTo(70, -14);
+      ctx.lineTo(79, -10);
+      ctx.lineTo(58, 12);
+      ctx.lineTo(66, 16);
+      ctx.lineTo(44, 44);
+      ctx.lineTo(58, 22);
+      ctx.lineTo(50, 18);
+      ctx.lineTo(68, -4);
+      ctx.lineTo(60, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 번개 손잡이 주변 소용돌이 기운
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(60, 4, 10, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.restore();
+
+      // 4. 양쪽 어깨 가시 갑옷 (3~4개 뾰족한 가시)
+      ctx.fillStyle = spikeFill;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 2.5;
+      // 왼쪽 어깨 가시
+      ctx.beginPath();
+      ctx.moveTo(-14, -18);
+      ctx.lineTo(-42, -46);
+      ctx.lineTo(-28, -26);
+      ctx.lineTo(-30, -52);
+      ctx.lineTo(-18, -28);
+      ctx.lineTo(-16, -48);
+      ctx.lineTo(-8, -20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 오른쪽 어깨 가시
+      ctx.beginPath();
+      ctx.moveTo(14, -18);
+      ctx.lineTo(22, -48);
+      ctx.lineTo(26, -26);
+      ctx.lineTo(38, -50);
+      ctx.lineTo(32, -22);
+      ctx.lineTo(46, -40);
+      ctx.lineTo(24, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 5. 몸통 (둥근 타원 + 가슴 각진 문양 2개)
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 22, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 가슴 각진 문양 2개 (그림의 가슴 다이아/방패 문양)
+      ctx.fillStyle = isExtra ? '#ef4444' : '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-9, -4);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-8, 5);
+      ctx.lineTo(-12, 1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(4, -5);
+      ctx.lineTo(13, -3);
+      ctx.lineTo(12, 6);
+      ctx.lineTo(4, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // 6. 머리 (동그란 머리 + 톱니 이빨/목선 + 화난 눈)
+      ctx.fillStyle = headFill;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, -34, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 머리 아래 날카로운 지그재그 이빨/칼라
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-16, -22);
+      for (let t = 0; t < 6; t++) {
+        const tx = -16 + (t + 0.5) * (32 / 6);
+        const bx = -16 + (t + 1) * (32 / 6);
+        ctx.lineTo(tx, -12);
+        ctx.lineTo(bx, -22);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 화난 눈 (안쪽으로 기울어진 날카로운 눈)
+      ctx.fillStyle = eyeColor;
+      ctx.shadowColor = eyeColor;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(-12, -40);
+      ctx.lineTo(-3, -35);
+      ctx.lineTo(-11, -32);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(12, -40);
+      ctx.lineTo(3, -35);
+      ctx.lineTo(11, -32);
       ctx.closePath();
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // 머리 / 원소 왕관 & 빛나는 눈
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(0, -28, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // 눈
-      ctx.fillStyle = (this.mode === 'extra') ? '#ef4444' : '#facc15';
-      ctx.beginPath();
-      ctx.ellipse(-6 + this.facing * 2, -28, 4, 2.5, 0, 0, Math.PI * 2);
-      ctx.ellipse(6 + this.facing * 2, -28, 4, 2.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
 

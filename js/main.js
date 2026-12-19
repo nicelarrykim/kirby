@@ -752,7 +752,10 @@ class KirbyAgentGame {
       }
 
       if (current.special2Name) {
-        if (window.gameState.special2Cooldown > 0) {
+        const activeCraft = (this.stageScene && this.stageScene.kirby && this.stageScene.kirby.paperCraft) ? this.stageScene.kirby.paperCraft : null;
+        if (activeCraft) {
+          badgeHtml += `<span style="font-size:11px;color:#fde047;margin-left:4px;">(🌟2:탑승 ${Math.max(0, Math.ceil(activeCraft.hp))}/10)</span>`;
+        } else if (window.gameState.special2Cooldown > 0) {
           const sec2 = (window.gameState.special2Cooldown / 60).toFixed(1);
           badgeHtml += `<span style="font-size:11px;color:#fbcfe8;margin-left:4px;">(🌟2:${sec2}s)</span>`;
         } else {

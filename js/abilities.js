@@ -92,6 +92,21 @@ const ABILITIES = {
     special2MaxCooldown: 360, // 6초
     implemented: true
   },
+  origami: {
+    id: 'origami',
+    name: '종이접기',
+    icon: '🦢',
+    color: '#f59e0b',
+    desc: '종이학을 날려 공격합니다 (데미지 3).',
+    specialName: '부채 휘두르기',
+    specialDesc: '부채로 바람을 일으켜 주변 적들을 날립니다 (데미지 5, 쿨타임 6초).',
+    special2Name: '페이퍼 크래프트',
+    special2Desc: '거미·곰·독수리·벌로 랜덤 변신해 탑승합니다 (내구도 10, 파괴 후 쿨타임 30초). [C키]',
+    cooldown: 0,
+    specialMaxCooldown: 360, // 6초
+    special2MaxCooldown: 1800, // 30초
+    implemented: true
+  },
   jet: {
     id: 'jet',
     name: '제트',
@@ -180,6 +195,21 @@ const ABILITIES = {
     cooldown: 0,
     specialMaxCooldown: 780, // 13초
     special2MaxCooldown: 360, // 6초
+    implemented: true
+  },
+  origami: {
+    id: 'origami',
+    name: '종이접기',
+    icon: '🦢',
+    color: '#f59e0b',
+    desc: '종이학을 날려 공격합니다 (데미지 3).',
+    specialName: '부채 휘두르기',
+    specialDesc: '부채로 바람을 일으켜 주변 적들을 날립니다 (데미지 5, 쿨타임 6초).',
+    special2Name: '페이퍼 크래프트',
+    special2Desc: '거미·곰·독수리·벌로 랜덤 변신해 탑승합니다 (내구도 10, 파괴 후 쿨타임 30초). [C키]',
+    cooldown: 0,
+    specialMaxCooldown: 360, // 6초
+    special2MaxCooldown: 1800, // 30초
     implemented: true
   },
   stick: { id: 'stick', name: '스틱', icon: '🥢', desc: '신축자재 여의봉 공격 능력 (준비중)', implemented: false },
@@ -301,6 +331,11 @@ class Projectile {
       this.radius = Math.min(38, this.radius + 0.25);
     } else if (this.type === 'magic_card') {
       this.angle += 0.35;
+    } else if (this.type === 'paper_crane') {
+      this.angle = Math.sin(this.life * 0.25) * 0.12;
+      this.vy = Math.sin(this.life * 0.2) * 0.8;
+    } else if (this.type === 'paper_web') {
+      this.angle += 0.18 * this.dir;
     } else if (this.type === 'magic_seagull') {
       this.angle = Math.sin(this.life * 0.3) * 0.25;
       // 가장 가까운 적(보스 포함) 호밍 유도 비행
@@ -1002,6 +1037,69 @@ class Projectile {
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
+    } else if (this.type === 'paper_crane') {
+      // 종이학 투사체 (기본공격: 데미지 3)
+      ctx.scale(this.dir, 1);
+      ctx.rotate(this.angle);
+      const flap = Math.sin(this.life * 0.4) * 5;
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.8;
+
+      // 뒷날개
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(-10, -14 + flap);
+      ctx.lineTo(6, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 몸통
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-14, -6);
+      ctx.lineTo(-4, 2);
+      ctx.lineTo(10, 2);
+      ctx.lineTo(15, -7);
+      ctx.lineTo(19, -4);
+      ctx.lineTo(12, 5);
+      ctx.lineTo(-6, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 앞날개
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(-3, 2);
+      ctx.lineTo(-8, -12 - flap * 0.7);
+      ctx.lineTo(7, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (this.type === 'paper_web') {
+      // 종이거미 거미줄 투사체 (데미지 2, 명중 시 속박)
+      ctx.rotate(this.angle);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#e2e8f0';
+      ctx.shadowBlur = 8;
+      // 거미줄 방사형
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        ctx.stroke();
+      }
+      // 동심원 그물
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
 
       // 회전 스포크 선
       ctx.strokeStyle = '#ffffff';
@@ -1481,6 +1579,40 @@ function drawKirbyHat(ctx, abilityId, x, y, dir, isSpecial = false) {
     ctx.fillStyle = '#7e22ce';
     ctx.beginPath();
     ctx.arc(4, -8, 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (abilityId === 'origami') {
+    // 종이접기: 접힌 선이 있는 종이 투구/왕관 모자
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-18, 2);
+    ctx.lineTo(-10, -14);
+    ctx.lineTo(0, -4);
+    ctx.lineTo(10, -18);
+    ctx.lineTo(18, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 종이 접힌 선 & 포인트
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 2);
+    ctx.moveTo(-10, -14);
+    ctx.lineTo(-4, 2);
+    ctx.stroke();
+
+    // 중앙 종이별 장식
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(4, -7);
+    ctx.lineTo(0, -3);
+    ctx.lineTo(-4, -7);
+    ctx.closePath();
     ctx.fill();
   }
 

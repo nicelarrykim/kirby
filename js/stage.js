@@ -1589,9 +1589,13 @@ class StageScene {
         if (Math.abs(k.vx) < 0.08) k.vx = 0;
       }
     } else {
+      const isPaperFlying = Boolean(k.paperCraft && (k.paperCraft.type === 'eagle' || k.paperCraft.type === 'bee'));
+      const activeSpeed = isPaperFlying
+        ? (k.paperCraft.type === 'bee' ? k.speed * 1.65 : k.speed * 1.15)
+        : k.speed;
       if (moveDir !== 0) {
         k.facing = moveDir;
-        k.vx = moveDir * k.speed;
+        k.vx = moveDir * activeSpeed;
       } else {
         k.vx *= 0.75;
         if (Math.abs(k.vx) < 0.2) k.vx = 0;
@@ -1617,46 +1621,66 @@ class StageScene {
       }
     }
 
-    // 3. 점프 (1회 누르면 1단 점프, 점프 중 한번 더 누르면 2단 점프, 윙 능력 장착 시 연속 3단 점프 허용!)
+    // 3. 점프 / 종이접기 비행 (독수리·벌 탑승 시 발판 상관없이 자유 비행, 벌이 독수리보다 빠름)
+    const isPaperFlying = Boolean(k.paperCraft && (k.paperCraft.type === 'eagle' || k.paperCraft.type === 'bee'));
     const jumpPressed = Boolean(keys['ArrowUp'] || keys['KeyW'] || keys['Space'] || keys['KeyK']);
     const jumpJustPressed = jumpPressed && !k.prevJumpPressed;
     k.prevJumpPressed = jumpPressed;
 
-    if (jumpJustPressed) {
-      const maxJumps = (window.gameState.currentAbility === 'wing') ? 3 : 2;
-      if (k.isGrounded) {
-        // 1단 점프
-        k.vy = -12.5;
-        k.isGrounded = false;
-        k.jumpCount = 1;
-        window.soundEngine.playJump();
-      } else if (k.jumpCount < maxJumps) {
-        // 2단 점프 및 윙 능력의 3단 점프
-        k.jumpCount++;
-        k.vy = (k.jumpCount === 3) ? -11.5 : -11.0;
-        window.soundEngine.playJump();
-        this.spawnJumpStars(k.x + k.width / 2, k.y + k.height);
+    if (isPaperFlying) {
+      const flySpeed = (k.paperCraft.type === 'bee') ? k.speed * 1.65 : k.speed * 1.15;
+      const downPressed = Boolean(keys['ArrowDown'] || keys['KeyS']);
+      if (jumpPressed) {
+        k.vy = -flySpeed * 0.85;
+      } else if (downPressed) {
+        k.vy = flySpeed * 0.85;
+      } else {
+        k.vy = Math.sin(k.animTime * 2) * 0.35;
+      }
+      k.isGrounded = false;
+    } else {
+      if (jumpJustPressed) {
+        const maxJumps = (window.gameState.currentAbility === 'wing') ? 3 : 2;
+        if (k.isGrounded) {
+          // 1단 점프
+          k.vy = -12.5;
+          k.isGrounded = false;
+          k.jumpCount = 1;
+          window.soundEngine.playJump();
+        } else if (k.jumpCount < maxJumps) {
+          // 2단 점프 및 윙 능력의 3단 점프
+          k.jumpCount++;
+          k.vy = (k.jumpCount === 3) ? -11.5 : -11.0;
+          window.soundEngine.playJump();
+          this.spawnJumpStars(k.x + k.width / 2, k.y + k.height);
 
-        // 3단 점프 시 날개 펄럭임 깃털 파티클 연출
-        if (k.jumpCount === 3) {
-          if (window.soundEngine.playWingFlap) window.soundEngine.playWingFlap();
-          for (let p = 0; p < 8; p++) {
-            this.particles.push({
-              x: k.x + k.width / 2 + (Math.random() - 0.5) * 20,
-              y: k.y + k.height - 4,
-              vx: (Math.random() - 0.5) * 5,
-              vy: 1 + Math.random() * 4,
-              color: ['#ffffff', '#bae6fd', '#38bdf8', '#7dd3fc'][p % 4],
-              radius: 3 + Math.random() * 2,
-              life: 20
-            });
+          // 3단 점프 시 날개 펄럭임 깃털 파티클 연출
+          if (k.jumpCount === 3) {
+            if (window.soundEngine.playWingFlap) window.soundEngine.playWingFlap();
+            for (let p = 0; p < 8; p++) {
+              this.particles.push({
+                x: k.x + k.width / 2 + (Math.random() - 0.5) * 20,
+                y: k.y + k.height - 4,
+                vx: (Math.random() - 0.5) * 5,
+                vy: 1 + Math.random() * 4,
+                color: ['#ffffff', '#bae6fd', '#38bdf8', '#7dd3fc'][p % 4],
+                radius: 3 + Math.random() * 2,
+                life: 20
+              });
+            }
           }
         }
       }
+
+      // 중력 적용 (무한 비행 완전 차단, 공기 저항 및 물리 낙하)
+      k.vy = Math.min(13, k.vy + 0.65);
     }
 
-    // 중력 적용 (무한 비행 완전 차단, 공기 저항 및 물리 낙하)
-    k.vy = Math.min(13, k.vy + 0.65);
+    if (k.origamiFanTimer > 0) k.origamiFanTimer--;
+    if (k.paperMeleeEffect) {
+      k.paperMeleeEffect.timer--;
+      if (k.paperMeleeEffect.timer <= 0) k.paperMeleeEffect = null;
+    }
 
     // 4. 일반 공격 (J / Z / 클릭)
     if ((keys['KeyJ'] || keys['KeyZ'] || keys['mouseLeft']) && !k.isAttacking && !k.isSliding) {
@@ -1672,7 +1696,7 @@ class StageScene {
       this.triggerKirbySpecial();
     }
     // 6. 필살기 2 (C)
-    if (keys['KeyC'] && !k.isSpecial && !k.isGigaHornDiving && !k.isSpinSlashing && !k.isCutterSmashing && window.gameState.special2Cooldown <= 0) {
+    if (keys['KeyC'] && !k.isSpecial && !k.isGigaHornDiving && !k.isSpinSlashing && !k.isCutterSmashing && !k.paperCraft && window.gameState.special2Cooldown <= 0) {
       this.triggerKirbySpecial2();
     }
     if (k.isSpecial) {
@@ -2277,8 +2301,13 @@ class StageScene {
     // 수직 벽 충돌 해결 (벽 상단 착지 지원!)
     this.resolveVerticalWallCollisions(k, prevY);
 
-    // 3. 발판 착지 처리
-    this.handlePlatformPhysics(k);
+    // 3. 발판 착지 처리 (종이접기 독수리·벌 탑승 시 발판 무시 자유 비행)
+    if (k.paperCraft && (k.paperCraft.type === 'eagle' || k.paperCraft.type === 'bee')) {
+      if (k.y < 15) k.y = 15;
+      if (k.y > this.groundY - k.height) k.y = this.groundY - k.height;
+    } else {
+      this.handlePlatformPhysics(k);
+    }
 
     // 4. 벽 내부 끼임 감지 및 즉각 사출 (MTV / 긴급 안전 탈출)
     this.resolveWallPenetration(k);
@@ -2768,6 +2797,51 @@ class StageScene {
         'yoyo_throw',
         { radius: 16, damage: 3, life: 75, dir: k.facing, isPiercing: true, owner: k, extendMax: 135, loopRadius: 32 }
       ));
+    } else if (ability === 'origami') {
+      if (k.paperCraft) {
+        const pcType = k.paperCraft.type;
+        if (pcType === 'spider') {
+          // 종이거미: 거미줄을 뿜는다 (데미지 2, 명중 시 속박)
+          if (window.soundEngine.playCutterThrow) window.soundEngine.playCutterThrow();
+          this.projectiles.push(new window.Projectile(
+            k.x + (k.facing === 1 ? k.width + 8 : -24),
+            k.y + k.height / 2,
+            k.facing * 10,
+            0,
+            'paper_web',
+            { radius: 15, damage: 2, life: 70, dir: k.facing, isPiercing: false }
+          ));
+        } else if (pcType === 'bear') {
+          // 곰: 곰손톱으로 할퀸다 (데미지 3)
+          window.soundEngine.playSwordSlash();
+          k.paperMeleeEffect = { type: 'bear_claw', timer: 14, dir: k.facing };
+          const hx = k.x + (k.facing === 1 ? k.width - 6 : -62);
+          this.checkMeleeHitbox(hx, k.y - 10, 68, k.height + 24, 3);
+        } else if (pcType === 'eagle') {
+          // 독수리: 부리로 공격한다 (데미지 3)
+          window.soundEngine.playSwordSlash();
+          k.paperMeleeEffect = { type: 'eagle_beak', timer: 12, dir: k.facing };
+          const hx = k.x + (k.facing === 1 ? k.width - 4 : -56);
+          this.checkMeleeHitbox(hx, k.y - 6, 60, k.height + 16, 3);
+        } else if (pcType === 'bee') {
+          // 벌: 이빨로 깨문다 (데미지 4)
+          window.soundEngine.playSwordSlash();
+          k.paperMeleeEffect = { type: 'bee_bite', timer: 12, dir: k.facing };
+          const hx = k.x + (k.facing === 1 ? k.width - 4 : -54);
+          this.checkMeleeHitbox(hx, k.y - 6, 58, k.height + 16, 4);
+        }
+      } else {
+        // 1.1 종이접기 기본 공격: 종이학을 날린다 (데미지 3)
+        if (window.soundEngine.playWingFlap) window.soundEngine.playWingFlap();
+        this.projectiles.push(new window.Projectile(
+          k.x + (k.facing === 1 ? k.width + 8 : -24),
+          k.y + k.height / 2 - 2,
+          k.facing * 10.5,
+          0,
+          'paper_crane',
+          { radius: 14, damage: 3, life: 80, dir: k.facing, isPiercing: false }
+        ));
+      }
     }
   }
 
@@ -3032,6 +3106,69 @@ class StageScene {
         'yoyo_hammer',
         { radius: 34, damage: 9, life: 36, dir: k.facing, isPiercing: false }
       ));
+    } else if (ability === 'origami') {
+      // 1.2 종이접기 필살기 1: 부채 휘두르기 (데미지 5, 쿨타임 6초, 주변 적들을 바람으로 날림)
+      k.specialTimer = 24;
+      k.origamiFanTimer = 24;
+      if (window.soundEngine.playWingFlap) window.soundEngine.playWingFlap();
+      this.addScreenShake(6);
+
+      const fanX = k.x - 105;
+      const fanY = k.y - 55;
+      const fanW = k.width + 210;
+      const fanH = k.height + 100;
+      const kCenterX = k.x + k.width / 2;
+
+      for (const e of this.enemies) {
+        if (e.isDead) continue;
+        if (
+          e.x < fanX + fanW &&
+          e.x + e.width > fanX &&
+          e.y < fanY + fanH &&
+          e.y + e.height > fanY
+        ) {
+          e.hp -= 5;
+          const pushDir = (e.x + e.width / 2 >= kCenterX) ? 1 : -1;
+          e.vx = pushDir * 14;
+          e.vy = -8.5;
+          e.isGrounded = false;
+          window.soundEngine.playHit();
+          if (e.hp <= 0) this.killEnemy(e);
+        }
+      }
+
+      if (this.boss && !this.boss.isDead) {
+        const b = this.boss;
+        if (b.x < fanX + fanW && b.x + b.width > fanX && b.y < fanY + fanH && b.y + b.height > fanY) {
+          b.takeDamage(5, kCenterX, k.y + k.height / 2, this);
+        }
+        if (b.clones) {
+          for (const c of b.clones) {
+            if (!c.isDead && !c.isDying && c.x < fanX + fanW && c.x + c.width > fanX && c.y < fanY + fanH && c.y + c.height > fanY) {
+              c.takeDamage(5);
+            }
+          }
+        }
+      }
+
+      for (const dw of this.destructibleWalls) {
+        if (!dw.isBroken && dw.x < fanX + fanW && dw.x + dw.w > fanX && dw.y < fanY + fanH && dw.y + dw.h > fanY) {
+          this.damageDestructibleWall(dw, 5);
+        }
+      }
+
+      for (let p = 0; p < 16; p++) {
+        const dirSign = (p % 2 === 0) ? 1 : -1;
+        this.particles.push({
+          x: kCenterX + dirSign * (15 + Math.random() * 25),
+          y: k.y + k.height / 2 + (Math.random() - 0.5) * 40,
+          vx: dirSign * (5 + Math.random() * 6),
+          vy: (Math.random() - 0.5) * 4,
+          color: ['#ffffff', '#fef3c7', '#fde68a', '#38bdf8'][p % 4],
+          radius: 3 + Math.random() * 3,
+          life: 22
+        });
+      }
     }
   }
 
@@ -3268,6 +3405,31 @@ class StageScene {
           color: ['#a855f7', '#c084fc', '#facc15', '#ffffff'][p % 4],
           radius: 3 + Math.random() * 3,
           life: 20
+        });
+      }
+    } else if (ability === 'origami') {
+      // 1.3 종이접기 필살기 2: 페이퍼 크래프트 (거미, 곰, 독수리, 벌 랜덤 탑승, 내구도 10, 파괴 이후 쿨타임 30초)
+      const craftTypes = ['spider', 'bear', 'eagle', 'bee'];
+      const chosen = craftTypes[Math.floor(Math.random() * craftTypes.length)];
+      k.paperCraft = { type: chosen, hp: 10, maxHp: 10 };
+      // 파괴 이후 쿨타임 30초가 시작되므로 탑승 시점에는 쿨타임을 0으로 유지
+      window.gameState.special2Cooldown = 0;
+
+      const names = { spider: '종이거미 🕷️', bear: '종이곰 🐻', eagle: '종이독수리 🦅', bee: '종이벌 🐝' };
+      if (this.game && this.game.showSpeech) {
+        this.game.showSpeech('페이퍼 크래프트!', `${names[chosen]}를 접어 올라탔습니다! (내구도 10)`);
+      }
+      if (window.soundEngine.playWaddleRescue) window.soundEngine.playWaddleRescue();
+      this.addScreenShake(5);
+      for (let p = 0; p < 14; p++) {
+        this.particles.push({
+          x: k.x + k.width / 2 + (Math.random() - 0.5) * 30,
+          y: k.y + k.height / 2 + (Math.random() - 0.5) * 30,
+          vx: (Math.random() - 0.5) * 6,
+          vy: -2 - Math.random() * 4,
+          color: ['#ffffff', '#fef3c7', '#f59e0b', '#fbbf24'][p % 4],
+          radius: 3.5 + Math.random() * 2.5,
+          life: 22
         });
       }
     }
@@ -3671,6 +3833,13 @@ class StageScene {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.isDead) continue;
+
+      if (e.webbedTimer > 0) {
+        e.webbedTimer--;
+        e.vx = 0;
+        e.animTime += 0.03;
+        continue;
+      }
 
       e.animTime += 0.15;
       if (e.jumpCooldown > 0) e.jumpCooldown--;
@@ -4416,6 +4585,41 @@ class StageScene {
 
   kirbyTakeDamage(amount, knockback = true) {
     if (this.kirby.invulnerableTimer > 0 || this.kirby.isIceGuarding) return;
+
+    // 페이퍼 크래프트 탑승 중이면 종이접기가 대신 피해를 흡수 (내구도 10, 파괴 이후 쿨타임 30초)
+    if (this.kirby.paperCraft) {
+      this.kirby.paperCraft.hp -= amount;
+      if (knockback) {
+        this.kirby.invulnerableTimer = 45;
+        this.kirby.vy = -4.5;
+        this.kirby.vx = -this.kirby.facing * 3.5;
+        window.soundEngine.playHit();
+        this.addScreenShake(5);
+      } else if (Math.random() < 0.25) {
+        window.soundEngine.playHit();
+      }
+      if (this.kirby.paperCraft.hp <= 0) {
+        this.kirby.paperCraft = null;
+        window.gameState.special2Cooldown = 1800; // 파괴 이후 쿨타임 30초 (60fps * 30)
+        this.addScreenShake(7);
+        for (let p = 0; p < 16; p++) {
+          this.particles.push({
+            x: this.kirby.x + this.kirby.width / 2,
+            y: this.kirby.y + this.kirby.height / 2,
+            vx: (Math.random() - 0.5) * 8,
+            vy: -2 - Math.random() * 5,
+            color: ['#ffffff', '#fef3c7', '#f59e0b', '#cbd5e1'][p % 4],
+            radius: 4 + Math.random() * 3,
+            life: 24
+          });
+        }
+        if (this.game && this.game.showSpeech) {
+          this.game.showSpeech('페이퍼 크래프트 파괴!', '종이접기가 부서졌습니다! 30초 후 다시 소환할 수 있습니다.');
+        }
+      }
+      return;
+    }
+
     window.gameState.kirbyHp = Math.max(0, window.gameState.kirbyHp - amount);
 
     if (knockback) {
@@ -4523,6 +4727,9 @@ class StageScene {
 
               if (p.type === 'ice_breath') {
                 e.freezeGauge += 35;
+              } else if (p.type === 'paper_web') {
+                e.webbedTimer = 180; // 거미줄에 걸려 3초간 움직이지 못함
+                e.vx = 0;
               }
 
               if (e.hp <= 0) {
@@ -7457,6 +7664,27 @@ class StageScene {
         ctx.fill();
       }
 
+      // 거미줄 속박 오버레이
+      if (e.webbedTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.8;
+        for (let w = -1; w <= 1; w++) {
+          ctx.beginPath();
+          ctx.moveTo(-e.width / 2, w * 7);
+          ctx.lineTo(e.width / 2, -w * 7);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(w * 8, -e.height / 2);
+          ctx.lineTo(-w * 8, e.height / 2);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(e.width, e.height) * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // 미니 HP 바
       if (e.hp < e.maxHp) {
         ctx.fillStyle = '#ef4444';
@@ -8363,6 +8591,199 @@ class StageScene {
 
     // 모자 그리기
     window.drawKirbyHat(ctx, window.gameState.currentAbility, 0, 0, 1, k.isSpecial || k.isGigaHornDiving || k.isSpinSlashing || k.isCutterSmashing || k.isFreezeDomeActive || k.isRocketHeadbutting || k.isLeafTornadoActive || k.isYoyoSpinActive || k.isCondorHeadbutting);
+
+    // 종이접기: 부채 휘두르기 이펙트
+    if (k.origamiFanTimer > 0) {
+      ctx.save();
+      const prog = 1 - k.origamiFanTimer / 24;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 42 + prog * 55, 0, Math.PI * 2);
+      ctx.stroke();
+      // 종이 부채
+      ctx.rotate(-0.8 + prog * 2.2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 34, -0.7, 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 종이접기: 페이퍼 크래프트 탑승 렌더링 (거미, 곰, 독수리, 벌)
+    if (k.paperCraft) {
+      ctx.save();
+      const pc = k.paperCraft;
+      const bob = Math.sin(k.animTime * 4) * 2;
+      ctx.translate(0, 14 + bob);
+
+      if (pc.type === 'spider') {
+        // 종이거미
+        ctx.strokeStyle = '#334155';
+        ctx.fillStyle = '#475569';
+        ctx.lineWidth = 2.5;
+        for (let leg = -1; leg <= 1; leg += 2) {
+          for (let j = 0; j < 3; j++) {
+            ctx.beginPath();
+            ctx.moveTo(leg * 12, -2 + j * 4);
+            ctx.lineTo(leg * (24 + j * 4), -10 + j * 6);
+            ctx.lineTo(leg * (30 + j * 4), 10 + j * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.beginPath();
+        ctx.moveTo(-18, -4);
+        ctx.lineTo(0, -14);
+        ctx.lineTo(18, -4);
+        ctx.lineTo(14, 10);
+        ctx.lineTo(-14, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(10, -4, 3, 0, Math.PI * 2);
+        ctx.arc(4, -6, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pc.type === 'bear') {
+        // 종이곰
+        ctx.fillStyle = '#b45309';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-22, 8);
+        ctx.lineTo(-20, -12);
+        ctx.lineTo(-8, -16);
+        ctx.lineTo(14, -14);
+        ctx.lineTo(24, -4);
+        ctx.lineTo(20, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 귀
+        ctx.beginPath();
+        ctx.moveTo(8, -14);
+        ctx.lineTo(12, -22);
+        ctx.lineTo(18, -13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (pc.type === 'eagle') {
+        // 종이독수리
+        const wingFlap = Math.sin(k.animTime * 8) * 10;
+        ctx.fillStyle = '#fef3c7';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2;
+        // 날개
+        ctx.beginPath();
+        ctx.moveTo(-10, -2);
+        ctx.lineTo(-32, -16 + wingFlap);
+        ctx.lineTo(4, -6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 몸통
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.moveTo(-22, 4);
+        ctx.lineTo(0, -8);
+        ctx.lineTo(22, -2);
+        ctx.lineTo(10, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 노란 부리
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(20, -4);
+        ctx.lineTo(32, 0);
+        ctx.lineTo(20, 4);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pc.type === 'bee') {
+        // 종이벌
+        const wingFlap = Math.sin(k.animTime * 16) * 7;
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-4, -6);
+        ctx.lineTo(-18, -24 + wingFlap);
+        ctx.lineTo(6, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 줄무늬 몸통
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(-8, -10);
+        ctx.lineTo(16, -8);
+        ctx.lineTo(22, 2);
+        ctx.lineTo(12, 10);
+        ctx.lineTo(-12, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-6, -8, 5, 17);
+        ctx.fillRect(4, -7, 5, 16);
+      }
+
+      // 페이퍼 크래프트 내구도 게이지 바
+      const pcRatio = Math.max(0, pc.hp / pc.maxHp);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(-20, -46, 40, 6);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-20, -46, 40 * pcRatio, 6);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-20, -46, 40, 6);
+      ctx.restore();
+    }
+
+    // 종이접기: 근접 공격 이펙트 (곰 할퀴기 / 독수리 부리 / 벌 깨물기)
+    if (k.paperMeleeEffect) {
+      ctx.save();
+      const eff = k.paperMeleeEffect;
+      ctx.strokeStyle = eff.type === 'bear_claw' ? '#f59e0b' : (eff.type === 'eagle_beak' ? '#facc15' : '#fde047');
+      ctx.lineWidth = 3;
+      if (eff.type === 'bear_claw') {
+        for (let c = -1; c <= 1; c++) {
+          ctx.beginPath();
+          ctx.moveTo(14, c * 8 - 8);
+          ctx.lineTo(44, c * 8 + 8);
+          ctx.stroke();
+        }
+      } else if (eff.type === 'eagle_beak') {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(18, -8);
+        ctx.lineTo(48, 0);
+        ctx.lineTo(18, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (eff.type === 'bee_bite') {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(18, -12);
+        ctx.lineTo(28, -2);
+        ctx.lineTo(38, -12);
+        ctx.moveTo(18, 12);
+        ctx.lineTo(28, 2);
+        ctx.lineTo(38, 12);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // 비눗방울 속박 렌더링 (요구사항 1.2: 비눗방울 안에 갇힌 상태)
     if (k.isTrappedInBubble) {
