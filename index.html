@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>커비에이전트1 (Kirby Agent 1)</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- 전체 게임 래퍼 (상태바 + 캔버스 + 조작 설명) -->
+  <div id="game-wrapper">
+
+    <!-- ▶ 상단 상태바 -->
+    <div id="top-statusbar">
+      <!-- 커비 HP -->
+      <div class="statusbar-section statusbar-hp">
+        <div class="kirby-avatar">🌟</div>
+        <div class="hp-bar-container">
+          <div class="statusbar-label">
+            <span>KIRBY HP</span>
+            <span id="kirby-hp-text" class="hp-text">35 / 35</span>
+          </div>
+          <div class="bar-bg">
+            <div id="kirby-hp-fill" class="bar-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 현재 능력 -->
+      <div class="statusbar-section statusbar-ability">
+        <div class="statusbar-label-sm">현재 능력</div>
+        <div id="current-ability-badge" class="ability-badge">⚔️ 스워드 <span style="font-size:11px;color:#4ade80;margin-left:4px;">(⚡READY)</span></div>
+      </div>
+
+      <!-- 웨이들 디 카운터 -->
+      <div class="statusbar-section statusbar-waddle">
+        <div class="statusbar-label-sm">구출한 웨이들 디</div>
+        <div class="waddle-counter">
+          <span>👥</span>
+          <span id="waddle-count-text">0 / 200</span>
+        </div>
+      </div>
+
+      <!-- 보유 토마토 -->
+      <div class="statusbar-section statusbar-tomato">
+        <div class="statusbar-label-sm">맥시멈 토마토</div>
+        <div class="tomato-counter">
+          <span>🍅</span>
+          <span id="tomato-count-text">0 / 5</span>
+          <span style="font-size:11px;color:#fde047;margin-left:4px;">[V]</span>
+        </div>
+      </div>
+
+      <!-- 모드 & 테스트 뱃지 -->
+      <div class="statusbar-section statusbar-mode">
+        <div id="mode-badge" class="mode-badge mode-normal">NORMAL</div>
+        <div id="test-mode-badge" class="test-badge" style="display:none;">🧪 TEST</div>
+      </div>
+
+      <!-- 퀵 버튼들 -->
+      <div class="statusbar-section statusbar-btns">
+        <button id="test-portal-btn" class="header-btn portal-btn" title="테스트 포탈">🧪 테스트 포탈</button>
+        <button id="reset-game-btn" class="header-btn reset-btn" title="초기화">🔄 초기화</button>
+        <button id="audio-toggle-btn" class="header-btn audio-toggle-btn" title="음소거">🔊</button>
+      </div>
+    </div>
+
+    <!-- ▶ 게임 영역 (캔버스 + 인게임 UI 오버레이) -->
+    <div id="game-container">
+      <!-- 메인 캔버스 (1000 x 625) -->
+      <canvas id="gameCanvas" width="1000" height="625"></canvas>
+
+      <!-- 3D 워터파크 시뮬레이터 캔버스 (Three.js WebGL) -->
+      <canvas id="waterparkCanvas" width="1000" height="625" style="display:none; position:absolute; top:0; left:0; width:1000px; height:625px;"></canvas>
+
+      <!-- 3D 워터파크 물방울 튐 / 입수 화면 이펙트 오버레이 -->
+      <canvas id="waterSplashCanvas" width="1000" height="625" style="display:none; position:absolute; top:0; left:0; width:1000px; height:625px; pointer-events:none; z-index:42;"></canvas>
+
+      <!-- 3D 워터파크 HUD 오버레이 -->
+      <div id="waterpark-hud" style="display:none; position:absolute; top:12px; left:16px; right:16px; pointer-events:none; z-index:45;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+          <!-- 리조트 정보 패널 -->
+          <div style="background: rgba(15, 23, 42, 0.85); border: 2px solid #38bdf8; border-radius: 12px; padding: 10px 16px; color: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.5);">
+            <div style="font-size: 16px; font-weight: bold; color: #38bdf8; display:flex; align-items:center; gap:6px;">
+              <span>🌊</span> 3D 커비 워터파크 시뮬레이터
+            </div>
+            <div style="font-size: 13px; color: #e2e8f0; margin-top: 4px; display:flex; gap:14px;">
+              <span>🏊 수심: <b style="color:#38bdf8;">6.0m (다이빙 풀)</b></span>
+              <span>🌡️ 수온: <b style="color:#4ade80;">28.0°C</b></span>
+              <span>☀️ 날씨: <b style="color:#fde047;">쾌청</b></span>
+              <span>👥 이용객: <b id="wp-waddle-count" style="color:#f472b6;">웨이들디 6명</b></span>
+            </div>
+          </div>
+
+          <!-- 마을 복귀 버튼 -->
+          <button id="wp-exit-btn" style="pointer-events:auto; background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border: 2px solid #fff; border-radius: 10px; padding: 10px 18px; font-family:'Jua',sans-serif; font-size:15px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.4); transition: transform 0.15s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+            🚪 [ESC] 마을로 돌아가기
+          </button>
+        </div>
+
+        <!-- 상호작용 알림 툴팁 (중앙 상단) -->
+        <div id="wp-prompt" style="display:none; position: absolute; top: 75px; left: 0; right: 0; text-align: center;">
+          <span id="wp-prompt-text" style="background: rgba(15, 23, 42, 0.92); color: #ffe600; border: 2.5px solid #ffe600; padding: 8px 24px; border-radius: 14px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.6);"></span>
+        </div>
+
+        <!-- 평화 구역 공격 차단 경고 배너 -->
+        <div id="wp-alert" style="display:none; position: absolute; top: 125px; left: 0; right: 0; text-align: center;">
+          <span style="background: rgba(220, 38, 38, 0.95); color: #ffffff; border: 2.5px solid #ffffff; padding: 8px 24px; border-radius: 14px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.6);">
+            🚫 워터파크는 평화 구역입니다 🏊 (공격 불가)
+          </span>
+        </div>
+
+        <!-- 1인칭 조작 가이드 안내바 (하단) -->
+        <div style="position: absolute; top: 540px; left: 0; right: 0; display:flex; justify-content:center;">
+          <div style="background: rgba(15, 23, 42, 0.88); border: 1.5px solid rgba(255,255,255,0.3); border-radius: 20px; padding: 6px 20px; color: #e2e8f0; font-size: 13px; font-weight:bold; display:flex; gap:14px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
+            <span>🎮 <b>W/S/A/D</b>: 이동 및 3D 수영</span>
+            <span>🏊 <b>Space</b>: 수면 상승 / 점프</span>
+            <span>🤿 <b>C / Shift</b>: 수중 잠수</span>
+            <span>👀 <b>← / →</b>: 시점 회전 (마우스 드래그)</span>
+            <span>🌊 <b>E</b>: 슬라이드 탑승 / 상호작용</span>
+          </div>
+        </div>
+
+        <!-- 중앙 조준점 크로스헤어 (1인칭 몰입감) -->
+        <div style="position: absolute; top: 295px; left: 485px; width: 30px; height: 30px; display:flex; align-items:center; justify-content:center; opacity: 0.65;">
+          <div style="width: 6px; height: 6px; background: #ffffff; border: 1.5px solid #0284c7; border-radius: 50%;"></div>
+        </div>
+      </div>
+
+      <!-- 먹물 공격 화면 가림 캔버스 -->
+      <canvas id="inkCanvas" width="1000" height="625" class="ink-canvas"></canvas>
+
+      <!-- 보스 체력바 HUD (인게임 상단 중앙) -->
+      <div id="boss-hud">
+        <div style="display: flex; justify-content: space-between; width: 480px; align-items: center;">
+          <span id="boss-name-text" class="boss-name">👹 보스: 클레이</span>
+          <span id="boss-hp-text" style="color: #ffe600; font-size: 14px; font-weight: bold;">25 / 25</span>
+        </div>
+        <div class="boss-bar-bg">
+          <div id="boss-bar-fill" class="boss-bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <!-- 비눗방울 속박 탈출 HUD -->
+      <div id="bubble-escape-hud" class="bubble-escape-container">
+        <div class="bubble-escape-card">
+          <div class="bubble-icon-pulse">🫧</div>
+          <div class="bubble-info">
+            <div class="bubble-title">비눗방울에 갇혔습니다! (초당 2 피해)</div>
+            <div class="bubble-guide">스페이스바(Space)를 15회 연속으로 누르면 탈출합니다!</div>
+            <div class="bubble-progress-bar">
+              <div id="bubble-progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div id="bubble-count-text" class="bubble-count-num">15</div>
+        </div>
+      </div>
+
+      <!-- 보스 삼키기 속박 탈출 HUD -->
+      <div id="swallow-escape-hud" class="bubble-escape-container" style="display:none;">
+        <div class="bubble-escape-card" style="border-color: #ef4444; box-shadow: 0 0 25px rgba(239, 68, 68, 0.7), 0 10px 30px rgba(0,0,0,0.9);">
+          <div class="bubble-icon-pulse" style="animation: bubbleWobble 0.4s ease-in-out infinite alternate;">🐍</div>
+          <div class="bubble-info">
+            <div class="bubble-title" style="color: #ef4444;">전갈 파이톤에게 삼켜졌습니다! (초당 1 피해)</div>
+            <div class="bubble-guide" style="color: #fde047;">아무 버튼이나 빠르게 15회 연타하여 탈출하세요!</div>
+            <div class="bubble-progress-bar" style="border-color: #ef4444;">
+              <div id="swallow-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #ef4444, #f59e0b); transition: width 0.08s ease;"></div>
+            </div>
+          </div>
+          <div id="swallow-count-text" class="bubble-count-num" style="color: #f87171;">15</div>
+        </div>
+      </div>
+
+      <!-- 실시간 대화창 / 말풍선 -->
+      <div id="speech-bubble">
+        <div id="speech-speaker" class="speaker-name">커비</div>
+        <div id="speech-text">웨이들 디를 구하러 가자!</div>
+      </div>
+
+      <!-- 모달 1: 무기 상점 -->
+      <div id="weapon-modal" class="modal-overlay interactive">
+        <div class="modal-content">
+          <button class="modal-close-btn">&times;</button>
+          <h2 class="modal-title">⚔️ 웨이들 디 무기상점</h2>
+          <p style="color: #ffcc00; margin-bottom: 18px; font-size: 15px;">
+            원하는 카피 능력을 무료로 자유롭게 교체할 수 있습니다! (하나의 능력만 보유 가능)
+          </p>
+          <div id="ability-cards-grid" class="ability-grid">
+            <!-- JS로 동적 렌더링 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 모달 2: 스테이지 선택 창 -->
+      <div id="stage-modal" class="modal-overlay interactive">
+        <div class="modal-content">
+          <button class="modal-close-btn">&times;</button>
+          <h2 id="stage-modal-mode-title" class="modal-title">🌟 스테이지 선택</h2>
+          <p style="color: #64b5f6; margin-bottom: 18px; font-size: 15px;">
+            원하는 메인 스테이지를 선택하세요. (각 메인 스테이지는 3개의 서브 스테이지로 진행됩니다)
+          </p>
+          <div id="stage-cards-grid" class="stage-grid">
+            <!-- JS로 동적 렌더링 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 모달 3: 초기화 확인 창 -->
+      <div id="reset-modal" class="modal-overlay interactive">
+        <div class="modal-content reset-modal-content">
+          <h2 class="modal-title" style="color: #ef4444;">⚠️ 데이터 초기화 확인</h2>
+          <p style="color: #f8fafc; font-size: 15px; margin: 16px 0; line-height: 1.6;">
+            정말로 모든 스테이지 클리어 상황과 구출한 웨이들 디를 초기화하시겠습니까?<br>
+            <span style="color: #f59e0b; font-size: 13px;">※ 모든 진행 기록이 삭제되며 2스테이지 첨벙첨벙 해수욕장도 다시 잠깁니다.</span>
+          </p>
+          <div class="modal-btn-row">
+            <button id="btn-confirm-reset" class="action-btn danger-btn">초기화 진행</button>
+            <button id="btn-cancel-reset" class="action-btn cancel-btn">취소</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 모달 4: 테스트 포탈 -->
+      <div id="test-portal-modal" class="modal-overlay interactive">
+        <div class="modal-content">
+          <button class="modal-close-btn">&times;</button>
+          <h2 class="modal-title" style="color: #06b6d4;">🧪 테스트 포탈</h2>
+          <p style="color: #67e8f9; margin-bottom: 14px; font-size: 14px; line-height: 1.5;">
+            원하는 스테이지를 선택하여 즉시 진입할 수 있습니다.<br>
+            <b style="color: #f87171;">⚠️ 주의: 테스트 포탈에서 획득된 모든 것(웨이들 디, 클리어 등)은 마을로 가지고 나올 수 없습니다!</b>
+          </p>
+          <div id="test-portal-cards-grid" class="stage-grid">
+            <!-- JS로 동적 렌더링 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 모달 5: 콜로세움 토너먼트 -->
+      <div id="colosseum-modal" class="modal-overlay interactive">
+        <div class="modal-content">
+          <button class="modal-close-btn">&times;</button>
+          <h2 class="modal-title" style="color: #facc15;">🏟️ 콜로세움 보스 토너먼트</h2>
+          <p style="color: #e2e8f0; margin-bottom: 14px; font-size: 14px; line-height: 1.5;">
+            지금까지 클리어한 스테이지의 보스들과 1스테이지부터 순서대로 토너먼트 대결을 펼칩니다!<br>
+            도전할 보스 난이도를 선택하세요.
+          </p>
+          <div style="display: flex; gap: 12px; justify-content: center; margin-bottom: 16px;">
+            <button id="btn-colosseum-normal" class="action-btn" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); border: 2px solid #93c5fd;">🌟 일반 보스</button>
+            <button id="btn-colosseum-extra" class="action-btn" style="background: linear-gradient(135deg, #dc2626, #991b1b); border: 2px solid #fca5a5;">🔥 엑스트라 보스</button>
+          </div>
+          <div id="colosseum-bracket-list" class="stage-grid" style="margin-bottom: 16px;">
+            <!-- JS로 동적 렌더링 -->
+          </div>
+          <div class="modal-btn-row">
+            <button id="btn-start-colosseum" class="action-btn" style="background: linear-gradient(135deg, #eab308, #ca8a04); color: #0f172a; font-weight: bold;">🏆 토너먼트 시작!</button>
+          </div>
+        </div>
+      </div>
+    </div><!-- /#game-container -->
+
+    <!-- ▶ 하단 조작 설명 바 -->
+    <div id="bottom-controls-bar">
+      <div class="controls-group">
+        <span class="ctrl-item">🎮 <b>이동</b>: ← → / A D</span>
+        <span class="ctrl-item">☁️ <b>점프 (2단)</b>: ↑ / W / Space</span>
+        <span class="ctrl-item">⬇️ <b>드롭다운</b>: ↓ / S (공중 발판)</span>
+      </div>
+      <div class="controls-divider"></div>
+      <div class="controls-group">
+        <span class="ctrl-item">⚔️ <b>공격</b>: J / Z</span>
+        <span class="ctrl-item">⚡ <b>필살기1</b>: L / X</span>
+        <span class="ctrl-item">🌟 <b>필살기2</b>: C</span>
+        <span class="ctrl-item">🏃 <b>슬라이딩</b>: S + J</span>
+        <span class="ctrl-item">🍅 <b>토마토 사용</b>: V</span>
+        <span class="ctrl-item">💬 <b>상호작용</b>: E / Enter</span>
+      </div>
+    </div>
+
+  </div><!-- /#game-wrapper -->
+
+  <!-- 스크립트 로드 순서 -->
+  <script src="js/three.min.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/abilities.js"></script>
+  <script src="js/boss.js"></script>
+  <script src="js/stage.js"></script>
+  <script src="js/waterpark3d.js"></script>
+  <script src="js/town.js"></script>
+  <script src="js/story.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
