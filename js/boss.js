@@ -4298,7 +4298,7 @@ class RoboboBoss {
       this.chargeOrbs = 0;
       this.eyeLaser = null;
       this.hasDrillHand = false;
-      window.soundEngine.playExplosion();
+      if (window.soundEngine && window.soundEngine.playBombExplode) window.soundEngine.playBombExplode();
       if (stage) stage.addScreenShake(12);
     }
   }
@@ -4346,7 +4346,7 @@ class RoboboBoss {
           stage.spawnExplosion(m.x, m.y - 10);
           stage.addScreenShake(6);
         }
-        window.soundEngine.playExplosion();
+        if (window.soundEngine && window.soundEngine.playBombExplode) window.soundEngine.playBombExplode();
         this.mines.splice(i, 1);
       }
     }
@@ -4460,7 +4460,7 @@ class RoboboBoss {
           maxRadius: 270,
           hitKirby: false
         });
-        window.soundEngine.playExplosion();
+        if (window.soundEngine && window.soundEngine.playBombExplode) window.soundEngine.playBombExplode();
         if (stage) stage.addScreenShake(7);
       }
       if (this.stateTimer <= 0) {
@@ -4496,7 +4496,7 @@ class RoboboBoss {
           timer: 420,
           triggered: false
         });
-        window.soundEngine.playExplosion();
+        if (window.soundEngine && window.soundEngine.playBombExplode) window.soundEngine.playBombExplode();
         if (stage) stage.addScreenShake(6);
       }
       if (this.stateTimer <= 0) {

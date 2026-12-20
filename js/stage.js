@@ -3536,7 +3536,23 @@ class StageScene {
     }
   }
 
+  destroyDroneMissilesInBox(x, y, w, h) {
+    if (!this.bossProjectiles) return;
+    for (let i = this.bossProjectiles.length - 1; i >= 0; i--) {
+      const bp = this.bossProjectiles[i];
+      if (bp.type !== 'drone_missile' || bp.life <= 0) continue;
+      const r = bp.radius || 10;
+      if (bp.x + r > x && bp.x - r < x + w && bp.y + r > y && bp.y - r < y + h) {
+        bp.life = 0;
+        this.spawnExplosion(bp.x, bp.y);
+        window.soundEngine.playHit();
+      }
+    }
+  }
+
   checkMeleeHitbox(x, y, w, h, damage = 1) {
+    this.destroyDroneMissilesInBox(x, y, w, h);
+
     // 1. 적 몬스터 타격 판정
     for (const e of this.enemies) {
       if (e.isDead) continue;
@@ -3611,6 +3627,8 @@ class StageScene {
 
   // 파이어 대시 전용: 보스 타격 제외 버전 (보스는 dashHitSet으로 별도 처리)
   checkMeleeHitboxNoBoss(x, y, w, h, damage = 1) {
+    this.destroyDroneMissilesInBox(x, y, w, h);
+
     // 1. 적 몬스터 타격 판정
     for (const e of this.enemies) {
       if (e.isDead) continue;
@@ -4847,6 +4865,23 @@ class StageScene {
         }
       }
 
+      // 드론 유도미사일 파괴 판정 (커비 공격으로 파괴 가능)
+      if (!p.markedForRemoval && this.bossProjectiles) {
+        for (let bi = this.bossProjectiles.length - 1; bi >= 0; bi--) {
+          const bp = this.bossProjectiles[bi];
+          if (bp.type !== 'drone_missile' || bp.life <= 0) continue;
+          if (Math.hypot(p.x - bp.x, p.y - bp.y) < p.radius + (bp.radius || 10) + 4) {
+            bp.life = 0;
+            this.spawnExplosion(bp.x, bp.y);
+            window.soundEngine.playHit();
+            if (!p.isPiercing) {
+              p.markedForRemoval = true;
+              break;
+            }
+          }
+        }
+      }
+
       // 스크래치 보스 씨앗 덩굴 충돌 판정 (요구사항 1.4: 덩굴의 에너지는 3, 공격 시 파괴)
       if (!p.markedForRemoval) {
         for (let vi = this.scratchVines.length - 1; vi >= 0; vi--) {
@@ -5514,7 +5549,9 @@ class StageScene {
           this.orbitalSpawnSchedule.push(Math.floor(Math.random() * 285));
         }
         this.orbitalSpawnSchedule.sort((a, b) => b - a);
-        window.soundEngine.playExplosion();
+        if (window.soundEngine && window.soundEngine.playBombExplode) {
+          window.soundEngine.playBombExplode();
+        }
         this.addScreenShake(6);
         if (this.game && this.game.showSpeech) {
           this.game.showSpeech('⚠️ 궤도 폭격 경보!', '하늘이 번쩍이며 궤도 레이저 폭격이 쏟아집니다! (적/커비 모두 5 데미지)');
@@ -8384,6 +8421,46 @@ class StageScene {
     this.drawKirby(ctx);
 
     ctx.restore();
+
+    // 9-2. 미래도시 궤도 미사일 10초 카운트다운 HUD 오버레이
+    if (this.mainStageId === 6 && !this.isColosseum && !this.bossEngaged) {
+      if (this.orbitalActiveTimer > 0) {
+        const remSec = Math.max(1, Math.ceil(this.orbitalActiveTimer / 60));
+        ctx.save();
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.88)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(330, 56, 340, 38, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px "Jua", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🔥 궤도 폭격 진행 중! (${remSec}초)`, 500, 81);
+        ctx.restore();
+      } else if (this.orbitalTimer > 0 && this.orbitalTimer <= 600) {
+        const sec = Math.ceil(this.orbitalTimer / 60);
+        const ratio = this.orbitalTimer / 600;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.strokeStyle = (sec <= 3) ? '#ef4444' : '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(320, 56, 360, 48, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = (sec <= 3) ? '#fca5a5' : '#bae6fd';
+        ctx.font = 'bold 16px "Jua", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚠️ 궤도 미사일 카운트다운: ${sec}초`, 500, 78);
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fillRect(345, 88, 310, 7);
+        ctx.fillStyle = (sec <= 3) ? '#ef4444' : '#38bdf8';
+        ctx.fillRect(345, 88, 310 * ratio, 7);
+        ctx.restore();
+      }
+    }
 
     // 10. [얼음 박쥐 흡혈 속박 HUD 오버레이]
     const k = this.kirby;
