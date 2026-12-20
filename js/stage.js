@@ -5529,7 +5529,7 @@ class StageScene {
         const bx = Math.max(60, Math.min(this.mapWidth - 60, this.camera.x + 40 + Math.random() * 920));
         this.orbitalBeams.push({
           x: bx,
-          warnTimer: 22,
+          warnTimer: 55, // 약 0.9초 예고로 피할 수 있는 타이밍 확보
           activeTimer: 16,
           hitKirby: false,
           hitEnemies: new Set()
@@ -5554,7 +5554,7 @@ class StageScene {
         }
         this.addScreenShake(6);
         if (this.game && this.game.showSpeech) {
-          this.game.showSpeech('⚠️ 궤도 폭격 경보!', '하늘이 번쩍이며 궤도 레이저 폭격이 쏟아집니다! (적/커비 모두 5 데미지)');
+          this.game.showSpeech('⚠️ 궤도 레이져 경보!', '하늘이 번쩍이며 궤도 레이져 폭격이 쏟아집니다! (적/커비 모두 5 데미지)');
         }
       }
     }
@@ -8400,8 +8400,10 @@ class StageScene {
       for (const b of this.orbitalBeams) {
         ctx.save();
         if (b.warnTimer > 0) {
-          ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
-          ctx.lineWidth = 2;
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+          ctx.fillRect(b.x - 16, 0, 32, this.groundY);
+          ctx.strokeStyle = (b.warnTimer < 18 && Math.floor(b.warnTimer / 3) % 2 === 0) ? '#fef08a' : 'rgba(239, 68, 68, 0.85)';
+          ctx.lineWidth = 2.5;
           ctx.setLineDash([8, 6]);
           ctx.beginPath();
           ctx.moveTo(b.x, 0);
@@ -8437,7 +8439,7 @@ class StageScene {
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 16px "Jua", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`🔥 궤도 폭격 진행 중! (${remSec}초)`, 500, 81);
+        ctx.fillText(`🔥 궤도 레이져 폭격 중! (${remSec}초)`, 500, 81);
         ctx.restore();
       } else if (this.orbitalTimer > 0 && this.orbitalTimer <= 600) {
         const sec = Math.ceil(this.orbitalTimer / 60);
@@ -8453,7 +8455,7 @@ class StageScene {
         ctx.fillStyle = (sec <= 3) ? '#fca5a5' : '#bae6fd';
         ctx.font = 'bold 16px "Jua", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`⚠️ 궤도 미사일 카운트다운: ${sec}초`, 500, 78);
+        ctx.fillText(`⚠️ 궤도 레이져 카운트다운: ${sec}초`, 500, 78);
         ctx.fillStyle = 'rgba(255,255,255,0.2)';
         ctx.fillRect(345, 88, 310, 7);
         ctx.fillStyle = (sec <= 3) ? '#ef4444' : '#38bdf8';
