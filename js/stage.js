@@ -135,12 +135,13 @@ class StageScene {
     this.scratchVines = [];
     this.inkBlindTimer = 0; // 5초간 화면의 1/3을 먹물로 가림
 
-    // 스테이지 6(미래도시) 전용 궤도 레이져 상태
+    // 스테이지 6(미래도시) 전용 궤도 폭격 상태
     this.orbitalTimer = 1800 + Math.floor(Math.random() * 1801); // 30초 ~ 60초 랜덤
     this.orbitalActive = false;
     this.orbitalRemainingToSpawn = 0;
     this.orbitalNextSpawnDelay = 0;
     this.orbitalBeams = [];
+    this.orbitalExplosions = [];
     this.orbitalFlashTimer = 0;
 
     // 스테이지 4 전용 모래먼지 날씨 파티클
@@ -5489,54 +5490,73 @@ class StageScene {
   // 커비가 삼켜지면 무조건 스테이지 종료! 죽지 않음, 20~50초 랜덤 간격, 보스 등장 후 미출현
   // ==========================================
   // ==========================================
-  // [스테이지 6 전용: 궤도 레이져] 30~60초 랜덤 간격, 총 10발이 하늘에서 천천히 낙하 (동시 최대 2개, 데미지 5, 피아 구분 없음, 보스 등장 후 미발생)
+  // [스테이지 6 전용: 궤도 폭격] 30~60초 랜덤 간격, 하늘에서 폭탄 10발 투하 (땅/커비 충돌 시 데미지 10 폭발, 보스 등장 후 미발생)
   // ==========================================
   updateOrbitalBombardment() {
     if (this.orbitalFlashTimer > 0) this.orbitalFlashTimer--;
 
-    const k = this.kirby;
-    // 하늘에서 천천히 떨어지는 궤도 레이져 업데이트
-    for (let i = this.orbitalBeams.length - 1; i >= 0; i--) {
-      const b = this.orbitalBeams[i];
-      b.y += b.vy;
-
-      const beamTop = b.y;
-      const beamBottom = b.y + b.len;
-
-      // 커비 충돌 판정 (레이져 본체가 커비와 겹칠 때만 피격)
-      if (
-        !b.hitKirby &&
-        Math.abs((k.x + k.width / 2) - b.x) < 18 + k.width / 2 &&
-        beamBottom > k.y &&
-        beamTop < k.y + k.height
-      ) {
-        b.hitKirby = true;
-        this.kirbyTakeDamage(5, true);
+    // 폭발 이펙트 타이머 업데이트
+    if (this.orbitalExplosions) {
+      for (let i = this.orbitalExplosions.length - 1; i >= 0; i--) {
+        this.orbitalExplosions[i].timer--;
+        if (this.orbitalExplosions[i].timer <= 0) {
+          this.orbitalExplosions.splice(i, 1);
+        }
       }
+    }
 
-      // 잡몹 충돌 판정
+    const k = this.kirby;
+    const triggerBombExplosion = (bx, by) => {
+      const blastRadius = 75;
+      if (Math.hypot((k.x + k.width / 2) - bx, (k.y + k.height / 2) - by) <= blastRadius) {
+        this.kirbyTakeDamage(10, true);
+      }
       for (const e of this.enemies) {
-        if (e.isDead || b.hitEnemies.has(e)) continue;
-        if (
-          Math.abs((e.x + e.width / 2) - b.x) < 18 + e.width / 2 &&
-          beamBottom > e.y &&
-          beamTop < e.y + e.height
-        ) {
-          b.hitEnemies.add(e);
-          e.hp -= 5;
+        if (e.isDead) continue;
+        if (Math.hypot((e.x + e.width / 2) - bx, (e.y + e.height / 2) - by) <= blastRadius + e.width / 2) {
+          e.hp -= 10;
           window.soundEngine.playHit();
           if (e.hp <= 0) this.killEnemy(e);
         }
       }
+      this.spawnExplosion(bx, by);
+      if (window.soundEngine && window.soundEngine.playBombExplode) {
+        window.soundEngine.playBombExplode();
+      }
+      this.addScreenShake(7);
+      if (!this.orbitalExplosions) this.orbitalExplosions = [];
+      this.orbitalExplosions.push({ x: bx, y: by, radius: blastRadius, timer: 18 });
+      for (let p = 0; p < 12; p++) {
+        this.particles.push({
+          x: bx,
+          y: by,
+          vx: (Math.random() - 0.5) * 9,
+          vy: -2 - Math.random() * 6,
+          color: ['#ef4444', '#f97316', '#fde047', '#ffffff'][p % 4],
+          radius: 4 + Math.random() * 4,
+          life: 24
+        });
+      }
+    };
 
-      // 바닥에 닿으면 폭발 이펙트 후 제거
-      if (beamBottom >= this.groundY) {
-        this.spawnExplosion(b.x, this.groundY - 8);
+    // 하늘에서 떨어지는 폭탄 업데이트
+    for (let i = this.orbitalBeams.length - 1; i >= 0; i--) {
+      const b = this.orbitalBeams[i];
+      b.vy = Math.min(9.5, b.vy + 0.14);
+      b.y += b.vy;
+
+      const hitKirby = Math.hypot((k.x + k.width / 2) - b.x, (k.y + k.height / 2) - b.y) < 22 + k.width / 2;
+      const hitGround = (b.y + 16 >= this.groundY);
+
+      if (hitKirby || hitGround) {
+        const ex = b.x;
+        const ey = hitGround ? this.groundY - 12 : b.y;
         this.orbitalBeams.splice(i, 1);
+        triggerBombExplosion(ex, ey);
       }
     }
 
-    // 보스가 등장한 이후로는 궤도 레이져 발생하지 않음
+    // 보스가 등장한 이후로는 궤도 폭격 발생하지 않음
     if (this.bossEngaged) {
       this.orbitalActive = false;
       this.orbitalRemainingToSpawn = 0;
@@ -5547,18 +5567,16 @@ class StageScene {
       if (this.orbitalNextSpawnDelay > 0) {
         this.orbitalNextSpawnDelay--;
       } else if (this.orbitalRemainingToSpawn > 0 && this.orbitalBeams.length < 2) {
-        // 최대 동시에 2개까지만 떨어지도록 제한
+        // 최대 동시에 2개까지 하늘에서 툭툭 투하
         const bx = Math.max(60, Math.min(this.mapWidth - 60, this.camera.x + 50 + Math.random() * 900));
         this.orbitalBeams.push({
           x: bx,
-          y: -140,
-          len: 140,
-          vy: 5.5,
-          hitKirby: false,
-          hitEnemies: new Set()
+          y: -36,
+          vy: 2.0,
+          blink: 0
         });
         this.orbitalRemainingToSpawn--;
-        this.orbitalNextSpawnDelay = 12 + Math.floor(Math.random() * 24);
+        this.orbitalNextSpawnDelay = 16 + Math.floor(Math.random() * 22);
       }
 
       if (this.orbitalRemainingToSpawn <= 0 && this.orbitalBeams.length === 0) {
@@ -5569,15 +5587,15 @@ class StageScene {
       this.orbitalTimer--;
       if (this.orbitalTimer <= 0) {
         this.orbitalActive = true;
-        this.orbitalRemainingToSpawn = 10; // 한 번 타이밍에 총 10개 공격
+        this.orbitalRemainingToSpawn = 10; // 한 번 타이밍에 총 10발 투하
         this.orbitalNextSpawnDelay = 0;
-        this.orbitalFlashTimer = 35; // 하늘 번쩍임
+        this.orbitalFlashTimer = 30;
         if (window.soundEngine && window.soundEngine.playBombExplode) {
           window.soundEngine.playBombExplode();
         }
-        this.addScreenShake(6);
+        this.addScreenShake(5);
         if (this.game && this.game.showSpeech) {
-          this.game.showSpeech('⚠️ 궤도 레이져 경보!', '하늘에서 궤도 레이져 10발이 천천히 떨어집니다! (적/커비 모두 5 데미지)');
+          this.game.showSpeech('⚠️ 궤도 폭격 경보!', '하늘에서 폭탄 10발이 투하됩니다! 폭발에 맞으면 10 데미지!');
         }
       }
     }
@@ -8418,32 +8436,61 @@ class StageScene {
       ctx.fill();
     });
 
-    // 8-2. 미래도시 하늘에서 떨어지는 궤도 레이져 렌더링
+    // 8-2. 미래도시 하늘에서 투하되는 궤도 폭격 폭탄 & 폭발 렌더링
     if (this.orbitalBeams && this.orbitalBeams.length > 0) {
       for (const b of this.orbitalBeams) {
+        b.blink = (b.blink || 0) + 1;
         ctx.save();
-        // 낙하 경로 희미한 예고선
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        // 지면 착탄 예고 표식
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
         ctx.lineWidth = 2;
-        ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        ctx.moveTo(b.x, Math.max(0, b.y + b.len));
-        ctx.lineTo(b.x, this.groundY);
+        ctx.ellipse(b.x, this.groundY - 2, 26, 7, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.setLineDash([]);
 
-        // 하늘에서 내려오는 레이져 본체
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 16;
+        // 폭탄 본체
+        ctx.translate(b.x, b.y);
+        // 상단 꼬리 날개
+        ctx.fillStyle = '#475569';
         ctx.beginPath();
-        ctx.roundRect(b.x - 16, b.y, 32, b.len, 12);
+        ctx.moveTo(-10, -22);
+        ctx.lineTo(10, -22);
+        ctx.lineTo(6, -10);
+        ctx.lineTo(-6, -10);
+        ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#e0f2fe';
+        // 둥근 폭탄 몸체
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(b.x - 6, b.y + 4, 12, b.len - 8, 6);
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+
+        // 위험 표시 점멸등
+        ctx.fillStyle = (Math.floor(b.blink / 6) % 2 === 0) ? '#ef4444' : '#facc15';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    if (this.orbitalExplosions && this.orbitalExplosions.length > 0) {
+      for (const ex of this.orbitalExplosions) {
+        ctx.save();
+        const alpha = Math.max(0, ex.timer / 18);
+        ctx.fillStyle = `rgba(249, 115, 22, ${alpha * 0.45})`;
+        ctx.strokeStyle = `rgba(250, 204, 21, ${alpha})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ex.x, ex.y, ex.radius * (1.1 - alpha * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -8453,7 +8500,7 @@ class StageScene {
 
     ctx.restore();
 
-    // 9-2. 미래도시 궤도레이져 10초 카운트 다운 HUD 오버레이
+    // 9-2. 미래도시 궤도 폭격 10초 카운트 다운 HUD 오버레이
     if (this.mainStageId === 6 && !this.isColosseum && !this.bossEngaged) {
       if (this.orbitalActive) {
         const remCount = this.orbitalRemainingToSpawn + this.orbitalBeams.length;
@@ -8468,7 +8515,7 @@ class StageScene {
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 16px "Jua", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`🔥 궤도 레이져 낙하 중! (남은 ${remCount}발)`, 500, 81);
+        ctx.fillText(`💣 궤도 폭격 진행 중! (남은 ${remCount}발)`, 500, 81);
         ctx.restore();
       } else if (this.orbitalTimer > 0 && this.orbitalTimer <= 600) {
         const sec = Math.ceil(this.orbitalTimer / 60);
@@ -8484,7 +8531,7 @@ class StageScene {
         ctx.fillStyle = (sec <= 3) ? '#fca5a5' : '#bae6fd';
         ctx.font = 'bold 16px "Jua", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`⚠️ 궤도레이져 카운트 다운: ${sec}초`, 500, 78);
+        ctx.fillText(`⚠️ 궤도 폭격 카운트 다운: ${sec}초`, 500, 78);
         ctx.fillStyle = 'rgba(255,255,255,0.2)';
         ctx.fillRect(345, 88, 310, 7);
         ctx.fillStyle = (sec <= 3) ? '#ef4444' : '#38bdf8';
