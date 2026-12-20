@@ -135,6 +135,13 @@ class StageScene {
     this.scratchVines = [];
     this.inkBlindTimer = 0; // 5초간 화면의 1/3을 먹물로 가림
 
+    // 스테이지 6(미래도시) 전용 궤도 폭격 상태
+    this.orbitalTimer = 1800 + Math.floor(Math.random() * 1801); // 30초 ~ 60초 랜덤
+    this.orbitalActiveTimer = 0;
+    this.orbitalSpawnSchedule = [];
+    this.orbitalBeams = [];
+    this.orbitalFlashTimer = 0;
+
     // 스테이지 4 전용 모래먼지 날씨 파티클
     this.sandParticles = [];
     if (this.mainStageId === 4) {
@@ -243,21 +250,24 @@ class StageScene {
       this.boss = new window.ScorpionPythonBoss(bx, by, this.mode);
     } else if (this.mainStageId === 5) {
       this.boss = new window.ElementalBoss(bx, by, this.mode);
+    } else if (this.mainStageId === 6) {
+      this.boss = new window.RoboboBoss(bx, by, this.mode);
     }
   }
 
   // ==========================================
-  // [절차적 지상 스테이지 매번 무작위 생성] (스테이지 1/2: 6400, 스테이지 3/4/5: 12800)
+  // [절차적 지상 스테이지 매번 무작위 생성] (스테이지 1/2: 6400, 스테이지 3/4/5/6: 12800)
   // ==========================================
   generateProceduralOverground(subStageId) {
     const isStage3 = (this.mainStageId === 3);
     const isStage4 = (this.mainStageId === 4);
     const isStage5 = (this.mainStageId === 5);
-    const isLongStage = (isStage3 || isStage4 || isStage5);
+    const isStage6 = (this.mainStageId === 6);
+    const isLongStage = (isStage3 || isStage4 || isStage5 || isStage6);
     this.mapWidth = isLongStage ? 12800 : 6400;
 
-    const groundType = isStage3 ? 'snow' : (isStage4 ? 'sand' : (isStage5 ? 'underground_rock' : (this.mainStageId === 2 ? 'sand' : 'grass')));
-    const airType = isStage3 ? 'ice' : (isStage4 ? 'sandstone' : (isStage5 ? 'underground_rock' : 'wood'));
+    const groundType = isStage3 ? 'snow' : (isStage4 ? 'sand' : (isStage5 ? 'underground_rock' : (isStage6 ? 'future_city' : (this.mainStageId === 2 ? 'sand' : 'grass'))));
+    const airType = isStage3 ? 'ice' : (isStage4 ? 'sandstone' : (isStage5 ? 'underground_rock' : (isStage6 ? 'future_city' : 'wood')));
 
     // 1. 서브 스테이지별 종착지 및 어드벤처 구역 설정
     const adventureEndX = isLongStage
@@ -470,10 +480,12 @@ class StageScene {
         this.platforms.push({ x: 11850, y: 300, w: 220, h: 22, type: airType, tier: 3 });
         this.platforms.push({ x: 12220, y: 410, w: 190, h: 22, type: airType, tier: 2 });
 
-        // 보스 스폰 (스테이지 3: 와일드, 스테이지 4: 전갈 파이톤, 스테이지 5: 엘리멘탈)
+        // 보스 스폰 (스테이지 3: 와일드, 스테이지 4: 전갈 파이톤, 스테이지 5: 엘리멘탈, 스테이지 6: 로보보)
         this.bossArenaLeft = 11250;
         this.bossArenaRight = 12700;
-        if (isStage5) {
+        if (isStage6) {
+          this.boss = new window.RoboboBoss(11900, 400, this.mode);
+        } else if (isStage5) {
           this.boss = new window.ElementalBoss(11900, 400, this.mode);
         } else if (isStage4) {
           this.boss = new window.ScorpionPythonBoss(11900, 400, this.mode);
@@ -610,6 +622,40 @@ class StageScene {
       chompPositions.forEach(pos => {
         this.enemies.push(this.createEnemy(pos.x, pos.y, 'chomp_fish'));
       });
+    } else if (this.mainStageId === 6) {
+      // [스테이지 6: 미래도시 몹 배치 - 드론, 소드, 닌드로이드]
+      const isExtra = (this.mode === 'extra');
+      const zoneCount = 12;
+      const zoneStep = (adventureEndX - 600) / zoneCount;
+      const mobsPerZone = isExtra ? (4 + Math.floor(Math.random() * 2)) : 3;
+      const cityMobTypes = ['drone', 'sword_mob', 'nindroid'];
+
+      let mobIdx = 0;
+      for (let z = 0; z < zoneCount; z++) {
+        const zoneStart = 600 + z * zoneStep;
+        const zoneEnd = zoneStart + zoneStep;
+        const zonePlatforms = this.platforms.filter(p =>
+          p.w >= 90 && p.x + p.w / 2 >= zoneStart && p.x + p.w / 2 <= zoneEnd
+        );
+
+        for (let m = 0; m < mobsPerZone; m++) {
+          const chosenType = cityMobTypes[mobIdx % cityMobTypes.length];
+          mobIdx++;
+          if (chosenType === 'drone') {
+            const dx = Math.floor(zoneStart + 40 + Math.random() * (zoneStep - 80));
+            const dy = 140 + Math.floor(Math.random() * 180);
+            this.enemies.push(this.createEnemy(dx, dy, 'drone'));
+          } else if (zonePlatforms.length > 0 && Math.random() < 0.55) {
+            const p = zonePlatforms[Math.floor(Math.random() * zonePlatforms.length)];
+            const ex = Math.floor(p.x + 20 + Math.random() * Math.max(20, p.w - 40));
+            const ey = p.y - 40;
+            this.enemies.push(this.createEnemy(ex, ey, chosenType));
+          } else {
+            const ex = Math.floor(zoneStart + 30 + Math.random() * (zoneStep - 60));
+            this.enemies.push(this.createEnemy(ex, this.groundY - 40, chosenType));
+          }
+        }
+      }
     } else if (this.mainStageId === 5) {
       // [스테이지 5: 땅속의 시련 몹 배치 - 두더지, 샌드웜 새끼, 다이아몬드]
       const isExtra = (this.mode === 'extra');
@@ -937,7 +983,7 @@ class StageScene {
     let height = 34;
     let color = '#ef4444';
     let attackPower = 2;
-    const isFlying = (type === 'bronto_burt' || type === 'bat' || type === 'ice_bat' || type === 'chomp_fish');
+    const isFlying = (type === 'bronto_burt' || type === 'bat' || type === 'ice_bat' || type === 'chomp_fish' || type === 'drone');
 
     if (type === 'blade_knight') {
       speed = (this.mode === 'extra') ? 2.8 : 2.0;
@@ -1040,6 +1086,30 @@ class StageScene {
       speed = (this.mode === 'extra') ? 2.9 : 2.2;
       width = 36;
       height = 38;
+    } else if (type === 'drone') {
+      // [스테이지 6 몹 1] 드론: 체력 3, 비행하며 유도미사일(데미지 3) 발사
+      hp = 3;
+      attackPower = 3;
+      color = '#06b6d4';
+      speed = (this.mode === 'extra') ? 2.6 : 2.0;
+      width = 38;
+      height = 30;
+    } else if (type === 'sword_mob') {
+      // [스테이지 6 몹 2] 소드: 체력 2, 푸른색 검 형태, 검 베기 공격력 4, 점프 및 층간이동
+      hp = 2;
+      attackPower = 4;
+      color = '#3b82f6';
+      speed = (this.mode === 'extra') ? 2.8 : 2.2;
+      width = 34;
+      height = 38;
+    } else if (type === 'nindroid') {
+      // [스테이지 6 몹 3] 닌드로이드: 체력 3, 닌자고 닌드로이드 외형, 검 베기 공격력 4, 점프 및 층간이동
+      hp = 3;
+      attackPower = 4;
+      color = '#1e293b';
+      speed = (this.mode === 'extra') ? 3.0 : 2.4;
+      width = 36;
+      height = 40;
     } else if (isFlying) {
       color = '#a855f7';
       speed = (this.mode === 'extra') ? 2.3 : 1.7;
@@ -1236,6 +1306,9 @@ class StageScene {
       this.updateSandParticles();
       this.updateSandworm();
     }
+    if (this.mainStageId === 6 && !this.isColosseum) {
+      this.updateOrbitalBombardment();
+    }
 
     // 골 지점 문 도달 검사
     if (this.goalDoor && !this.goalDoor.isLocked) {
@@ -1314,6 +1387,14 @@ class StageScene {
         window.soundEngine.playIceShatter();
         this.spawnIceDebris(k.x + k.width / 2, k.y + k.height / 2);
       }
+      return;
+    }
+
+    // [드릴 함정 스턴 로직] (로보보 보스 드릴 함정에 빠짐: 2초간 정지)
+    if (k.drillTrapTimer > 0) {
+      k.drillTrapTimer--;
+      k.vx = 0;
+      k.vy = 0;
       return;
     }
 
@@ -4033,6 +4114,27 @@ class StageScene {
           e.vy = (dyToKirby < 0 ? -2.5 : 2.5);
           e.facing = e.vx > 0 ? 1 : -1;
         }
+
+        // 드론: 유도미사일 발사 (데미지 3)
+        if (e.type === 'drone' && distToKirby < 650) {
+          e.attackCooldown = (e.attackCooldown || 0) - 1;
+          if (e.attackCooldown <= 0) {
+            e.attackCooldown = (this.mode === 'extra') ? 85 : 115;
+            const ang = Math.atan2(dyToKirby, dxToKirby);
+            this.bossProjectiles.push({
+              x: e.x + e.width / 2,
+              y: e.y + e.height / 2,
+              vx: Math.cos(ang) * 4.5,
+              vy: Math.sin(ang) * 4.5,
+              radius: 9,
+              damage: 3,
+              type: 'drone_missile',
+              angle: ang,
+              life: 160
+            });
+            window.soundEngine.playCutterThrow();
+          }
+        }
       } else {
         // [ 지상형 몬스터 AI (웨이들 두, 슬라임, 비틀, 블레이드 나이트 등) ]
         if (distToKirby < 850) {
@@ -4882,8 +4984,8 @@ class StageScene {
   updateBoss() {
     if (!this.boss) return;
 
-    // 보스 아레나 진입 감지 (장거리 스테이지 3/4/5는 11100, 스테이지 1/2는 5100): 보스 HUD 표시 및 보스 BGM 전환
-    const isLongStage = (this.mainStageId === 3 || this.mainStageId === 4 || this.mainStageId === 5);
+    // 보스 아레나 진입 감지 (장거리 스테이지 3/4/5/6은 11100, 스테이지 1/2는 5100): 보스 HUD 표시 및 보스 BGM 전환
+    const isLongStage = (this.mainStageId === 3 || this.mainStageId === 4 || this.mainStageId === 5 || this.mainStageId === 6);
     const triggerX = this.isColosseum ? 0 : (isLongStage ? 11100 : 5100);
     if (this.kirby.x >= triggerX && !this.bossEngaged) {
       this.bossEngaged = true;
@@ -4901,7 +5003,9 @@ class StageScene {
       if (this.game && this.game.bossHud) {
         this.game.bossHud.style.display = 'flex';
         const isExtraMode = (this.mode === 'extra');
-        if (this.mainStageId === 5) {
+        if (this.mainStageId === 6) {
+          this.game.bossNameText.textContent = isExtraMode ? '☠️ 보스: 로보보 (EXTRA)' : '🤖 보스: 로보보';
+        } else if (this.mainStageId === 5) {
           this.game.bossNameText.textContent = isExtraMode ? '☠️ 보스: 엘리멘탈 (EXTRA)' : '🌋 보스: 엘리멘탈';
         } else if (this.mainStageId === 4) {
           this.game.bossNameText.textContent = isExtraMode ? '☠️ 보스: 전갈 파이톤 (EXTRA)' : '🦂 보스: 전갈 파이톤';
@@ -4914,7 +5018,9 @@ class StageScene {
         }
       }
       window.soundEngine.playBGM('boss');
-      if (this.mainStageId === 5) {
+      if (this.mainStageId === 6) {
+        this.game.showSpeech('보스 출현!', '미래도시의 지배자! 첨단 전투 로봇 [로보보]가 나타났습니다! (궤도 폭격 중단)');
+      } else if (this.mainStageId === 5) {
         this.game.showSpeech('보스 출현!', '땅속의 시련 최종 보스! 만물의 정령 [엘리멘탈]이 나타났습니다!');
       } else if (this.mainStageId === 4) {
         this.game.showSpeech('보스 출현!', '사막의 길 최악의 포식자 [전갈 파이톤]이 나타났습니다!');
@@ -5119,6 +5225,19 @@ class StageScene {
         if (bp.type !== 'horn_boomerang' && bp.type !== 'sand_shockwave' && bp.type !== 'elemental_boulder' && bp.type !== 'elemental_tsunami') {
           bp.life = 0;
         }
+      }
+
+      // 드론 유도미사일 추적
+      if (bp.type === 'drone_missile') {
+        const tx = (k.x + k.width / 2) - bp.x;
+        const ty = (k.y + k.height / 2) - bp.y;
+        const targetAng = Math.atan2(ty, tx);
+        let diff = targetAng - (bp.angle || 0);
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        bp.angle = (bp.angle || 0) + Math.sign(diff) * Math.min(Math.abs(diff), 0.05);
+        bp.vx = Math.cos(bp.angle) * 4.5;
+        bp.vy = Math.sin(bp.angle) * 4.5;
       }
 
       // 커비 피격 및 꽁꽁 가드 방어
@@ -5333,6 +5452,77 @@ class StageScene {
   // 스프링처럼 튀지 않고 영화처럼 웅장하고 시네마틱하게 대지를 뚫고 치솟음.
   // 커비가 삼켜지면 무조건 스테이지 종료! 죽지 않음, 20~50초 랜덤 간격, 보스 등장 후 미출현
   // ==========================================
+  // ==========================================
+  // [스테이지 6 전용: 궤도 폭격] 30~60초 랜덤 간격, 5초간 레이저 20~30발 낙하 (데미지 5, 피아 구분 없음, 보스 등장 후 미발생)
+  // ==========================================
+  updateOrbitalBombardment() {
+    if (this.orbitalFlashTimer > 0) this.orbitalFlashTimer--;
+
+    const k = this.kirby;
+    // 기존 궤도 레이저 빔 업데이트
+    for (let i = this.orbitalBeams.length - 1; i >= 0; i--) {
+      const b = this.orbitalBeams[i];
+      if (b.warnTimer > 0) {
+        b.warnTimer--;
+      } else if (b.activeTimer > 0) {
+        b.activeTimer--;
+        if (!b.hitKirby && Math.abs((k.x + k.width / 2) - b.x) < 22) {
+          b.hitKirby = true;
+          this.kirbyTakeDamage(5, true);
+        }
+        for (const e of this.enemies) {
+          if (e.isDead || b.hitEnemies.has(e)) continue;
+          if (Math.abs((e.x + e.width / 2) - b.x) < 24 + e.width / 2) {
+            b.hitEnemies.add(e);
+            e.hp -= 5;
+            window.soundEngine.playHit();
+            if (e.hp <= 0) this.killEnemy(e);
+          }
+        }
+      } else {
+        this.orbitalBeams.splice(i, 1);
+      }
+    }
+
+    // 보스가 등장한 이후로는 궤도 폭격 발생하지 않음
+    if (this.bossEngaged) return;
+
+    if (this.orbitalActiveTimer > 0) {
+      this.orbitalActiveTimer--;
+      while (this.orbitalSpawnSchedule.length > 0 && this.orbitalSpawnSchedule[0] >= this.orbitalActiveTimer) {
+        this.orbitalSpawnSchedule.shift();
+        const bx = Math.max(60, Math.min(this.mapWidth - 60, this.camera.x + 40 + Math.random() * 920));
+        this.orbitalBeams.push({
+          x: bx,
+          warnTimer: 22,
+          activeTimer: 16,
+          hitKirby: false,
+          hitEnemies: new Set()
+        });
+      }
+      if (this.orbitalActiveTimer <= 0) {
+        this.orbitalTimer = 1800 + Math.floor(Math.random() * 1801);
+      }
+    } else {
+      this.orbitalTimer--;
+      if (this.orbitalTimer <= 0) {
+        this.orbitalActiveTimer = 300; // 약 5초간 지속
+        this.orbitalFlashTimer = 35;   // 하늘 번쩍임
+        const count = 20 + Math.floor(Math.random() * 11); // 20~30발
+        this.orbitalSpawnSchedule = [];
+        for (let i = 0; i < count; i++) {
+          this.orbitalSpawnSchedule.push(Math.floor(Math.random() * 285));
+        }
+        this.orbitalSpawnSchedule.sort((a, b) => b - a);
+        window.soundEngine.playExplosion();
+        this.addScreenShake(6);
+        if (this.game && this.game.showSpeech) {
+          this.game.showSpeech('⚠️ 궤도 폭격 경보!', '하늘이 번쩍이며 궤도 레이저 폭격이 쏟아집니다! (적/커비 모두 5 데미지)');
+        }
+      }
+    }
+  }
+
   updateSandworm() {
     // [요구사항 1: 샌드웜은 엑스트라 모드(extra)에서만 출몰!]
     if (this.mode !== 'extra') {
@@ -6262,6 +6452,60 @@ class StageScene {
         // 바닥 용암 바다 빛무리
         ctx.fillStyle = 'rgba(234, 88, 12, 0.55)';
         ctx.fillRect(0, 540, this.camera.width, 85);
+      } else if (this.mainStageId === 6) {
+        // [스테이지 6: 미래도시 - SF 마천루 네온 스카이라인 & 궤도 폭격 하늘]
+        const cityGrad = ctx.createLinearGradient(0, 0, 0, this.camera.height);
+        cityGrad.addColorStop(0, '#040814');
+        cityGrad.addColorStop(0.55, '#0f172a');
+        cityGrad.addColorStop(1, '#1e1b4b');
+        ctx.fillStyle = cityGrad;
+        ctx.fillRect(0, 0, this.camera.width, this.camera.height);
+
+        if (this.orbitalFlashTimer > 0) {
+          ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(0.45, this.orbitalFlashTimer / 45)})`;
+          ctx.fillRect(0, 0, this.camera.width, this.camera.height);
+        }
+
+        const farOffset = -(cx * 0.18) % 360;
+        const heights1 = [240, 320, 210, 360, 270, 300];
+        let bIdx = 0;
+        for (let x = farOffset - 360; x < this.camera.width + 360; x += 90) {
+          const bh = heights1[bIdx % heights1.length];
+          bIdx++;
+          const by = 540 - bh;
+          ctx.fillStyle = '#0b132b';
+          ctx.fillRect(x, by, 76, bh);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x, by, 76, bh);
+          ctx.beginPath();
+          ctx.moveTo(x + 38, by);
+          ctx.lineTo(x + 38, by - 26);
+          ctx.stroke();
+          ctx.fillStyle = (bIdx % 2 === 0) ? 'rgba(56, 189, 248, 0.35)' : 'rgba(168, 85, 247, 0.35)';
+          for (let wy = by + 16; wy < 510; wy += 24) {
+            ctx.fillRect(x + 12, wy, 18, 6);
+            ctx.fillRect(x + 44, wy, 18, 6);
+          }
+        }
+
+        const nearOffset = -(cx * 0.32) % 420;
+        const heights2 = [180, 260, 150, 230];
+        let nbIdx = 0;
+        for (let x = nearOffset - 420; x < this.camera.width + 420; x += 140) {
+          const bh = heights2[nbIdx % heights2.length];
+          nbIdx++;
+          const by = 550 - bh;
+          ctx.fillStyle = '#111827';
+          ctx.fillRect(x, by, 108, bh);
+          ctx.fillStyle = '#06b6d4';
+          ctx.fillRect(x, by, 108, 4);
+          ctx.fillStyle = 'rgba(34, 211, 238, 0.45)';
+          for (let wy = by + 18; wy < 520; wy += 28) {
+            ctx.fillRect(x + 14, wy, 28, 8);
+            ctx.fillRect(x + 62, wy, 28, 8);
+          }
+        }
       } else {
         // [스테이지 1: 네이쳐 가든 - 푸른 하늘과 숲]
         const skyGrad = ctx.createLinearGradient(0, 0, 0, this.camera.height);
@@ -6313,6 +6557,15 @@ class StageScene {
         ctx.fillRect(p.x, p.y, p.w, 8);
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 2;
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+      } else if (this.mainStageId === 6) {
+        // [스테이지 6: 미래도시 발판 - 메탈릭 사이버 플랫폼 & 네온 라인]
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(p.x, p.y, p.w, 6);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
         ctx.strokeRect(p.x, p.y, p.w, p.h);
       } else if (this.mainStageId === 5) {
         // [스테이지 5: 땅속의 시련 발판 - 지하 암석 & 마그마 맥]
@@ -7446,6 +7699,66 @@ class StageScene {
         ctx.arc(w * 0.15, -3, 1, 0, Math.PI * 2);
         ctx.fill();
 
+      } else if (e.type === 'drone') {
+        // [스테이지 6 몹 1: 드론]
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.moveTo(-20, -13);
+        ctx.lineTo(-4, -13);
+        ctx.moveTo(4, -13);
+        ctx.lineTo(20, -13);
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(8, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'sword_mob') {
+        // [스테이지 6 몹 2: 소드 - 푸른색 검처럼 생긴 몹]
+        ctx.fillStyle = '#3b82f6';
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -22);
+        ctx.lineTo(10, -4);
+        ctx.lineTo(7, 14);
+        ctx.lineTo(-7, 14);
+        ctx.lineTo(-10, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-13, 10, 26, 5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(1, -6, 6, 4);
+      } else if (e.type === 'nindroid') {
+        // [스테이지 6 몹 3: 닌드로이드 - 닌자고 스타일 로봇 닌자]
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-13, -16, 26, 32, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-11, -14, 22, 12);
+        ctx.fillStyle = '#ef4444';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 6;
+        ctx.fillRect(0, -10, 9, 4);
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(10, 4);
+        ctx.lineTo(24, -12);
+        ctx.stroke();
       } else if (e.type === 'cactus') {
         // [스테이지 4 몹 3: 선인장 - 스케치 2번 그림 기반]
         // U자형 양팔 선인장 실루엣 + 온몸에 빼곡한 가시 빗금 + 귀여운 타원형 눈
@@ -7998,6 +8311,35 @@ class StageScene {
           ctx.lineTo(10, 7);
           ctx.stroke();
           ctx.restore();
+        } else if (bp.type === 'drone_missile') {
+          ctx.save();
+          ctx.translate(bp.x, bp.y);
+          ctx.rotate(bp.angle || 0);
+          ctx.fillStyle = '#475569';
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-12, -5, 22, 10, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          ctx.arc(-13, 0, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (bp.type === 'robobo_blue_orb') {
+          ctx.save();
+          ctx.fillStyle = '#38bdf8';
+          ctx.shadowColor = '#0ea5e9';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, bp.radius * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else {
           ctx.fillStyle = bp.color;
           ctx.beginPath();
@@ -8015,6 +8357,28 @@ class StageScene {
       ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
       ctx.fill();
     });
+
+    // 8-2. 미래도시 궤도 폭격 레이저 빔 렌더링
+    if (this.orbitalBeams && this.orbitalBeams.length > 0) {
+      for (const b of this.orbitalBeams) {
+        ctx.save();
+        if (b.warnTimer > 0) {
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(b.x, 0);
+          ctx.lineTo(b.x, this.groundY);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.fillRect(b.x - 18, 0, 36, this.groundY);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillRect(b.x - 6, 0, 12, this.groundY);
+        }
+        ctx.restore();
+      }
+    }
 
     // 9. 커비 플레이어 렌더링
     this.drawKirby(ctx);

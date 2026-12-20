@@ -227,7 +227,7 @@ class KirbyAgentGame {
       { id: 3, name: '블리자드 꽁꽁', desc: '하얀 설원과 눈보라, 보스 와일드의 영역', unlocked: window.gameState.isStageUnlocked(3) },
       { id: 4, name: '사막의 길', desc: '뜨거운 모래 언덕과 오아시스, 보스 전갈 파이톤의 영역', unlocked: window.gameState.isStageUnlocked(4) },
       { id: 5, name: '땅속의 시련', desc: '용암이 터지는 깊은 지하 동굴과 보스 엘리멘탈의 영역', unlocked: window.gameState.isStageUnlocked(5) },
-      { id: 6, name: '미래도시', desc: '네온사인이 번쩍이는 기계 도시 (TBD)', unlocked: false },
+      { id: 6, name: '미래도시', desc: 'SF 마천루와 궤도 폭격의 네온 시티, 보스 로보보의 영역', unlocked: window.gameState.isStageUnlocked(6) },
       { id: 7, name: '음식랜드', desc: '달콤한 디저트와 요리들의 천국 (TBD)', unlocked: false },
       { id: 8, name: '전함마이티', desc: '최종 결전의 하늘 요새 (TBD)', unlocked: false }
     ];
@@ -258,6 +258,8 @@ class KirbyAgentGame {
             this.showSpeech('안내', '세 번째 블리자드 꽁꽁을 클리어해야 네 번째 사막의 길이 열립니다! (테스트 포탈을 통해서는 바로 이동 가능)');
           } else if (st.id === 5) {
             this.showSpeech('안내', '네 번째 사막의 길을 클리어해야 다섯 번째 땅속의 시련이 열립니다! (테스트 포탈을 통해서는 바로 이동 가능)');
+          } else if (st.id === 6) {
+            this.showSpeech('안내', '다섯 번째 땅속의 시련을 클리어해야 여섯 번째 미래도시가 열립니다! (테스트 포탈을 통해서는 바로 이동 가능)');
           } else {
             this.showSpeech('안내', '해당 메인 스테이지는 아직 잠겨 있습니다 (추후 업데이트 예정).');
           }
@@ -297,7 +299,10 @@ class KirbyAgentGame {
       { mainId: 5, subId: 1, isUnder: false, icon: '🌋', name: '5-1 땅속의 시련', desc: '용암 동굴 & 두더지/샌드웜새끼/다이아몬드' },
       { mainId: 5, subId: 2, isUnder: false, icon: '🌋', name: '5-2 땅속의 시련', desc: '마그마 지하 미궁 & 감옥 2명' },
       { mainId: 5, subId: 3, isUnder: false, icon: '🌿', name: '5-3 보스: 엘리멘탈', desc: '만물의 정령 엘리멘탈 결전 아레나' },
-      { mainId: 5, subId: 1, isUnder: true,  icon: '🕳️', name: '5 비밀 용암 지하동굴', desc: '깊은 지하 용암 비밀 동굴' }
+      { mainId: 5, subId: 1, isUnder: true,  icon: '🕳️', name: '5 비밀 용암 지하동굴', desc: '깊은 지하 용암 비밀 동굴' },
+      { mainId: 6, subId: 1, isUnder: false, icon: '🏙️', name: '6-1 미래도시', desc: 'SF 마천루 & 드론/소드/닌드로이드 & 궤도 폭격' },
+      { mainId: 6, subId: 2, isUnder: false, icon: '🏙️', name: '6-2 미래도시', desc: '네온 시티 협곡 & 감옥 2명 & 궤도 폭격' },
+      { mainId: 6, subId: 3, isUnder: false, icon: '🤖', name: '6-3 보스: 로보보', desc: '첨단 전투 로봇 로보보 결전 아레나' }
     ];
 
     testStages.forEach(st => {
@@ -601,6 +606,7 @@ class KirbyAgentGame {
   }
 
   getStageName(mainStageId) {
+    if (mainStageId === 6) return '미래도시';
     if (mainStageId === 5) return '땅속의 시련';
     if (mainStageId === 4) return '사막의 길';
     if (mainStageId === 3) return '블리자드 꽁꽁';
@@ -609,6 +615,7 @@ class KirbyAgentGame {
   }
 
   getBossName(mainStageId) {
+    if (mainStageId === 6) return '로보보';
     if (mainStageId === 5) return '엘리멘탈';
     if (mainStageId === 4) return '전갈 파이톤';
     if (mainStageId === 3) return '와일드';

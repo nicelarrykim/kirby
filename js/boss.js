@@ -4247,3 +4247,524 @@ class ElementalBoss {
 }
 
 window.ElementalBoss = ElementalBoss;
+
+// ==========================================
+// 6th Boss: Robobo (로보보) - Future City Mecha Boss (HP 60)
+// ==========================================
+class RoboboBoss {
+  constructor(x, y, mode = 'normal') {
+    this.name = '로보보';
+    this.x = x;
+    this.y = y;
+    this.width = 96;
+    this.height = 108;
+    this.mode = mode; // 'normal' or 'extra'
+    this.maxHp = 60;
+    this.hp = this.maxHp;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = -1;
+    this.isDead = false;
+    this.state = 'intro';
+    this.stateTimer = 80;
+    this.animTime = 0;
+    this.shake = 0;
+    this.isGrounded = true;
+    this.isDodgeJumping = false;
+    this.isKnockedUp = false;
+
+    this.mines = [];       // 바닥 지뢰 { x, y, timer, radius }
+    this.shockwaves = [];  // 주변 충격파 { x, y, radius, maxRadius, hitKirby }
+    this.drillTraps = [];  // 드릴 함정 { x, y, w, timer, triggered }
+    this.chargeOrbs = 0;   // 돌진 시 몸 주변 에너지 구슬 개수 (노멀 3, 엑스트라 5)
+    this.eyeLaser = null;  // 엑스트라 전용 추적 레이저 { angle, timer, tickCooldown }
+    this.hasDrillHand = false;
+    this.patternIndex = 0;
+  }
+
+  takeDamage(amount, hitX, hitY, stage) {
+    if (this.isDead || this.state === 'intro') return;
+    this.hp = Math.max(0, this.hp - amount);
+    this.shake = 6;
+    window.soundEngine.playHit();
+
+    if (this.hp <= 0) {
+      this.isDead = true;
+      this.state = 'dead';
+      this.stateTimer = 180;
+      this.mines = [];
+      this.shockwaves = [];
+      this.drillTraps = [];
+      this.chargeOrbs = 0;
+      this.eyeLaser = null;
+      this.hasDrillHand = false;
+      window.soundEngine.playExplosion();
+      if (stage) stage.addScreenShake(12);
+    }
+  }
+
+  update(kirby, stage) {
+    this.animTime += 0.08;
+    if (this.shake > 0) this.shake *= 0.85;
+
+    const groundY = stage ? stage.groundY : 530;
+    const arenaLeft = (stage && stage.bossArenaLeft !== undefined) ? stage.bossArenaLeft : 11250;
+    const arenaRight = (stage && stage.bossArenaRight !== undefined) ? stage.bossArenaRight : 12700;
+
+    if (this.isDead) {
+      this.stateTimer--;
+      if (stage && this.stateTimer % 8 === 0) {
+        stage.spawnExplosion(
+          this.x + Math.random() * this.width,
+          this.y + Math.random() * this.height
+        );
+      }
+      return;
+    }
+
+    const kCenterX = kirby.x + kirby.width / 2;
+    const kCenterY = kirby.y + kirby.height / 2;
+    const bCenterX = this.x + this.width / 2;
+    const bCenterY = this.y + this.height / 2;
+    const dx = kCenterX - bCenterX;
+    if (this.state !== 'orb_charge') {
+      this.facing = dx >= 0 ? 1 : -1;
+    }
+
+    // 1. 지뢰 업데이트 (밟으면 데미지 4, 10초(600프레임) 후 주변 데미지 4 폭발)
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const m = this.mines[i];
+      m.timer--;
+
+      const stepped = Math.abs(kCenterX - m.x) < 28 && Math.abs((kirby.y + kirby.height) - m.y) < 26;
+      if (stepped || m.timer <= 0) {
+        const blastR = stepped ? 36 : 95;
+        if (Math.hypot(kCenterX - m.x, kCenterY - (m.y - 10)) <= blastR) {
+          kirby.takeDamage(4, true);
+        }
+        if (stage) {
+          stage.spawnExplosion(m.x, m.y - 10);
+          stage.addScreenShake(6);
+        }
+        window.soundEngine.playExplosion();
+        this.mines.splice(i, 1);
+      }
+    }
+
+    // 2. 충격파 업데이트 (주변 데미지 3)
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.radius += 7.5;
+      if (!sw.hitKirby) {
+        const dist = Math.hypot(kCenterX - sw.x, kCenterY - sw.y);
+        if (Math.abs(dist - sw.radius) < 24) {
+          sw.hitKirby = true;
+          kirby.takeDamage(3, true);
+        }
+      }
+      if (sw.radius >= sw.maxRadius) {
+        this.shockwaves.splice(i, 1);
+      }
+    }
+
+    // 3. 드릴 함정 업데이트 (밟으면 데미지 5 + 2초(120프레임) 정지)
+    for (let i = this.drillTraps.length - 1; i >= 0; i--) {
+      const dt = this.drillTraps[i];
+      dt.timer--;
+      if (!dt.triggered && Math.abs(kCenterX - dt.x) < dt.w / 2 && (kirby.y + kirby.height) >= dt.y - 12 && kirby.y < dt.y + 20) {
+        dt.triggered = true;
+        kirby.takeDamage(5, false);
+        kirby.drillTrapTimer = 120; // 2초간 멈춤
+        kirby.vx = 0;
+        kirby.vy = 0;
+        if (stage) {
+          stage.addScreenShake(6);
+          stage.spawnExplosion(dt.x, dt.y - 10);
+        }
+      }
+      if (dt.timer <= 0 || dt.triggered) {
+        if (dt.triggered || dt.timer <= 0) this.drillTraps.splice(i, 1);
+      }
+    }
+
+    // 4. 중력 및 위치 경계
+    this.vy = Math.min(14, this.vy + 0.6);
+    this.x += this.vx;
+    this.y += this.vy;
+    if (this.y + this.height >= groundY) {
+      this.y = groundY - this.height;
+      this.vy = 0;
+      this.isGrounded = true;
+      this.isDodgeJumping = false;
+    }
+    this.x = Math.max(arenaLeft + 20, Math.min(arenaRight - this.width - 20, this.x));
+
+    // 상태 머신
+    this.stateTimer--;
+
+    if (this.state === 'intro') {
+      if (this.stateTimer <= 0) {
+        this.state = 'idle';
+        this.stateTimer = 40;
+      }
+      return;
+    }
+
+    if (this.state === 'idle') {
+      this.vx *= 0.8;
+      if (this.stateTimer <= 0) {
+        this.pickNextPattern(kirby, stage);
+      }
+    } else if (this.state === 'place_mines') {
+      this.vx *= 0.8;
+      if (this.stateTimer === 30) {
+        // 바닥에 지뢰 3개 설치
+        const offsets = [-180, 0, 180];
+        offsets.forEach(off => {
+          const mx = Math.max(arenaLeft + 60, Math.min(arenaRight - 60, kCenterX + off + (Math.random() - 0.5) * 60));
+          this.mines.push({ x: mx, y: groundY, timer: 600, radius: 14 });
+        });
+        window.soundEngine.playJump();
+      }
+      if (this.stateTimer <= 0) {
+        this.state = 'idle';
+        this.stateTimer = 45;
+      }
+    } else if (this.state === 'mouth_orb') {
+      this.vx *= 0.8;
+      if (this.stateTimer === 24 && stage) {
+        const ang = Math.atan2(kCenterY - (this.y + 42), kCenterX - bCenterX);
+        stage.bossProjectiles.push({
+          x: bCenterX + this.facing * 26,
+          y: this.y + 42,
+          vx: Math.cos(ang) * 8.5,
+          vy: Math.sin(ang) * 8.5,
+          radius: 16,
+          damage: 3,
+          type: 'robobo_blue_orb',
+          life: 140
+        });
+        window.soundEngine.playCutterThrow();
+      }
+      if (this.stateTimer <= 0) {
+        this.state = 'idle';
+        this.stateTimer = 40;
+      }
+    } else if (this.state === 'shockwave') {
+      this.vx *= 0.8;
+      if (this.stateTimer === 28) {
+        this.shockwaves.push({
+          x: bCenterX,
+          y: groundY - 24,
+          radius: 20,
+          maxRadius: 270,
+          hitKirby: false
+        });
+        window.soundEngine.playExplosion();
+        if (stage) stage.addScreenShake(7);
+      }
+      if (this.stateTimer <= 0) {
+        this.state = 'idle';
+        this.stateTimer = 45;
+      }
+    } else if (this.state === 'orb_charge') {
+      // 몸에 에너지 구슬 3개(엑스트라 5개) 두르고 돌진 (구슬 데미지 5)
+      const orbCount = this.chargeOrbs;
+      for (let i = 0; i < orbCount; i++) {
+        const ang = this.animTime * 4 + (i * Math.PI * 2) / orbCount;
+        const ox = bCenterX + Math.cos(ang) * 62;
+        const oy = bCenterY + Math.sin(ang) * 62;
+        if (Math.hypot(kCenterX - ox, kCenterY - oy) < 28) {
+          kirby.takeDamage(5, true);
+        }
+      }
+      if (this.stateTimer <= 0) {
+        this.vx = 0;
+        this.chargeOrbs = 0;
+        this.state = 'idle';
+        this.stateTimer = 45;
+      }
+    } else if (this.state === 'drill_trap') {
+      this.vx *= 0.8;
+      if (this.stateTimer === 26) {
+        // 드릴로 땅을 파서 함정 생성
+        const tx = Math.max(arenaLeft + 80, Math.min(arenaRight - 80, kCenterX));
+        this.drillTraps.push({
+          x: tx,
+          y: groundY,
+          w: 72,
+          timer: 420,
+          triggered: false
+        });
+        window.soundEngine.playExplosion();
+        if (stage) stage.addScreenShake(6);
+      }
+      if (this.stateTimer <= 0) {
+        this.hasDrillHand = false;
+        this.state = 'idle';
+        this.stateTimer = 45;
+      }
+    } else if (this.state === 'eye_laser') {
+      // 엑스트라 모드 전용: 3초(180프레임) 동안 커비를 따라다니는 눈 레이저 (지속 데미지 1)
+      this.vx *= 0.8;
+      if (this.eyeLaser) {
+        const eyeX = bCenterX + this.facing * 14;
+        const eyeY = this.y + 26;
+        const targetAng = Math.atan2(kCenterY - eyeY, kCenterX - eyeX);
+        let diff = targetAng - this.eyeLaser.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.eyeLaser.angle += Math.sign(diff) * Math.min(Math.abs(diff), 0.045);
+
+        if (this.eyeLaser.tickCooldown > 0) this.eyeLaser.tickCooldown--;
+
+        // 레이저 선분과 커비 충돌 판정
+        const lx2 = eyeX + Math.cos(this.eyeLaser.angle) * 750;
+        const ly2 = eyeY + Math.sin(this.eyeLaser.angle) * 750;
+        const segLen = 750;
+        const t = Math.max(0, Math.min(1, ((kCenterX - eyeX) * (lx2 - eyeX) + (kCenterY - eyeY) * (ly2 - eyeY)) / (segLen * segLen)));
+        const projX = eyeX + t * (lx2 - eyeX);
+        const projY = eyeY + t * (ly2 - eyeY);
+        if (Math.hypot(kCenterX - projX, kCenterY - projY) < 22 && this.eyeLaser.tickCooldown <= 0) {
+          kirby.takeDamage(1, false);
+          this.eyeLaser.tickCooldown = 18;
+        }
+      }
+      if (this.stateTimer <= 0) {
+        this.eyeLaser = null;
+        this.state = 'idle';
+        this.stateTimer = 45;
+      }
+    }
+
+    // 본체 접촉 데미지
+    if (
+      kirby.invulnerableTimer <= 0 && !kirby.isIceGuarding && !kirby.isTrappedInBubble &&
+      kirby.x < this.x + this.width && kirby.x + kirby.width > this.x &&
+      kirby.y < this.y + this.height && kirby.y + kirby.height > this.y
+    ) {
+      kirby.takeDamage(this.state === 'orb_charge' ? 5 : 3, true);
+    }
+  }
+
+  pickNextPattern(kirby, stage) {
+    const normalPool = ['place_mines', 'mouth_orb', 'shockwave', 'orb_charge', 'drill_trap'];
+    const extraPool = ['place_mines', 'mouth_orb', 'shockwave', 'orb_charge', 'drill_trap', 'eye_laser'];
+    const pool = (this.mode === 'extra') ? extraPool : normalPool;
+
+    const chosen = pool[this.patternIndex % pool.length];
+    this.patternIndex++;
+    this.state = chosen;
+
+    if (chosen === 'place_mines') {
+      this.stateTimer = 45;
+    } else if (chosen === 'mouth_orb') {
+      this.stateTimer = 45;
+    } else if (chosen === 'shockwave') {
+      this.stateTimer = 45;
+    } else if (chosen === 'orb_charge') {
+      this.stateTimer = 75;
+      this.chargeOrbs = (this.mode === 'extra') ? 5 : 3;
+      const dir = (kirby.x + kirby.width / 2 >= this.x + this.width / 2) ? 1 : -1;
+      this.facing = dir;
+      this.vx = dir * ((this.mode === 'extra') ? 7.8 : 6.2);
+    } else if (chosen === 'drill_trap') {
+      this.stateTimer = 50;
+      this.hasDrillHand = true;
+    } else if (chosen === 'eye_laser') {
+      this.stateTimer = 180; // 3초
+      const eyeX = this.x + this.width / 2 + this.facing * 14;
+      const eyeY = this.y + 26;
+      const initAng = Math.atan2((kirby.y + kirby.height / 2) - eyeY, (kirby.x + kirby.width / 2) - eyeX);
+      this.eyeLaser = { angle: initAng, tickCooldown: 0 };
+    }
+  }
+
+  draw(ctx, cameraX = 0, cameraY = 0) {
+    const rx = this.x - cameraX + (Math.random() - 0.5) * this.shake;
+    const ry = this.y - cameraY + (Math.random() - 0.5) * this.shake;
+
+    // 1. 드릴 함정 렌더링
+    for (const dt of this.drillTraps) {
+      const tx = dt.x - cameraX;
+      const ty = dt.y - cameraY;
+      ctx.save();
+      ctx.fillStyle = '#090d16';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(tx, ty + 2, dt.w / 2, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f87171';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠️ 함정', tx, ty - 10);
+      ctx.restore();
+    }
+
+    // 2. 지뢰 렌더링
+    for (const m of this.mines) {
+      const mx = m.x - cameraX;
+      const my = m.y - cameraY;
+      const blink = Math.floor(m.timer / 10) % 2 === 0;
+      ctx.save();
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(mx, my - 4, 12, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = blink ? '#ef4444' : '#7f1d1d';
+      ctx.beginPath();
+      ctx.arc(mx, my - 12, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. 충격파 렌더링
+    for (const sw of this.shockwaves) {
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = Math.max(0.15, 1 - sw.radius / sw.maxRadius);
+      ctx.beginPath();
+      ctx.arc(sw.x - cameraX, sw.y - cameraY, sw.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. 로보보 본체 (로봇 형태)
+    ctx.save();
+    if (this.isDead) ctx.globalAlpha = Math.max(0, this.stateTimer / 180);
+    ctx.translate(rx + this.width / 2, ry + this.height / 2);
+    const bob = Math.sin(this.animTime * 2) * 2;
+    ctx.translate(0, bob);
+
+    const isExtra = (this.mode === 'extra');
+    const armorColor = isExtra ? '#312e81' : '#475569';
+    const trimColor = isExtra ? '#f43f5e' : '#38bdf8';
+
+    // 다리
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = trimColor;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-26, 26, 18, 26);
+    ctx.strokeRect(-26, 26, 18, 26);
+    ctx.fillRect(8, 26, 18, 26);
+    ctx.strokeRect(8, 26, 18, 26);
+
+    // 몸통 (메카 흉부)
+    ctx.fillStyle = armorColor;
+    ctx.strokeStyle = trimColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(-34, -18, 68, 48, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // 가슴 리액터 코어
+    ctx.fillStyle = trimColor;
+    ctx.shadowColor = trimColor;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, 6, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // 양팔 (드릴 상태면 앞손에 드릴 장착)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-46, -12, 12, 34);
+    ctx.fillRect(34, -12, 12, 34);
+    if (this.hasDrillHand) {
+      ctx.save();
+      ctx.translate(this.facing * 42, 24);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(0, 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 머리 (로봇 헤드 + 바이저 눈 + 입 포구)
+    ctx.fillStyle = armorColor;
+    ctx.strokeStyle = trimColor;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-24, -50, 48, 34, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // 안테나
+    ctx.beginPath();
+    ctx.moveTo(0, -50);
+    ctx.lineTo(0, -64);
+    ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(0, -64, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 로봇 눈 (바이저)
+    ctx.fillStyle = isExtra ? '#ef4444' : '#38bdf8';
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-16 + this.facing * 4, -40, 28, 8);
+    ctx.shadowBlur = 0;
+
+    // 입 (에너지 구슬 포구)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-10 + this.facing * 4, -26, 20, 6);
+
+    // 몸 주변 회전 에너지 구슬 (3개 or 엑스트라 5개)
+    if (this.chargeOrbs > 0) {
+      for (let i = 0; i < this.chargeOrbs; i++) {
+        const ang = this.animTime * 4 + (i * Math.PI * 2) / this.chargeOrbs;
+        const ox = Math.cos(ang) * 62;
+        const oy = Math.sin(ang) * 62;
+        ctx.fillStyle = '#38bdf8';
+        ctx.shadowColor = '#0ea5e9';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.restore();
+
+    // 5. 엑스트라 모드 추적 눈 레이저 렌더링
+    if (this.eyeLaser) {
+      const eyeX = rx + this.width / 2 + this.facing * 14;
+      const eyeY = ry + 26;
+      const lx2 = eyeX + Math.cos(this.eyeLaser.angle) * 750;
+      const ly2 = eyeY + Math.sin(this.eyeLaser.angle) * 750;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(eyeX, eyeY);
+      ctx.lineTo(lx2, ly2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(eyeX, eyeY);
+      ctx.lineTo(lx2, ly2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+window.RoboboBoss = RoboboBoss;

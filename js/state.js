@@ -43,12 +43,13 @@ class GameState {
     if (stageId === 3) return Boolean(this.clearedMainStages && this.clearedMainStages[2]);
     if (stageId === 4) return Boolean(this.clearedMainStages && this.clearedMainStages[3]);
     if (stageId === 5) return Boolean(this.clearedMainStages && this.clearedMainStages[4]);
+    if (stageId === 6) return Boolean(this.clearedMainStages && this.clearedMainStages[5]);
     return false;
   }
 
   getClearedBossStageIds() {
     const list = [];
-    for (let id = 1; id <= 5; id++) {
+    for (let id = 1; id <= 6; id++) {
       if (this.clearedMainStages && this.clearedMainStages[id]) {
         list.push(id);
       }
